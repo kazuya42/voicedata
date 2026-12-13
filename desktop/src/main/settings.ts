@@ -37,3 +37,9 @@ export function getLlmConfig(): LlmConfig {
     ollamaUrl: s.ollamaUrl,
   };
 }
+
+export function isLlmConfigured(): boolean {
+  const cfg = getLlmConfig();
+  if (cfg.provider === 'ollama') return Boolean(cfg.model.trim());
+  return Boolean(cfg.apiKey.trim());
+}

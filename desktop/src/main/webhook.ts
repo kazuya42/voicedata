@@ -40,7 +40,11 @@ export function validateWebhookUrl(raw: string): string {
   return url.toString();
 }
 
-export function buildPayload(session: Session, event: WebhookPayload['event']): WebhookPayload {
+export function buildPayload(
+  session: Session,
+  event: WebhookPayload['event'],
+  doneTaskKeys?: ReadonlySet<string>,
+): WebhookPayload {
   const end = session.endedAt;
   return {
     event,
@@ -62,7 +66,7 @@ export function buildPayload(session: Session, event: WebhookPayload['event']): 
         startedAt: new Date(s.startedAt).toISOString(),
         text: s.text,
       })),
-    markdown: toMarkdown(session),
+    markdown: toMarkdown(session, doneTaskKeys),
   };
 }
 
@@ -76,7 +80,7 @@ export async function sendWebhook(rawUrl: string, payload: WebhookPayload): Prom
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'User-Agent': 'VoiceData-Desktop/1.0',
+          'User-Agent': 'VoiceData-Desktop/1.1',
           'X-VoiceData-Event': payload.event,
         },
         body: JSON.stringify(payload),

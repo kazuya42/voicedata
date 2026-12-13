@@ -1,5 +1,6 @@
 // Einstellungen: KI-Anbieter (OpenAI/OpenRouter/Ollama) und Zugangsdaten aller Integrationen
 // der Mobil-App (Shopware, Shopify, TikTok Shop, HubSpot, Google Sheets) inkl. Tests und Artikel-Sync.
+import { icon } from './icons';
 import { DEFAULT_LLM_MODEL, DEFAULT_OLLAMA_URL } from '../../../src/lib/llm';
 import type { LlmProvider } from '../../../src/lib/llm';
 import type { CatalogShop } from '../../../src/lib/types';
@@ -24,29 +25,6 @@ type SectionDef = {
 
 const SECTIONS: SectionDef[] = [
   {
-    title: 'OpenAI',
-    fields: [
-      {
-        key: 'openaiKey',
-        label: 'API-Key (Transkription per OpenAI und KI „OpenAI“)',
-        placeholder: 'sk-…',
-        secret: true,
-      },
-    ],
-    test: { kind: 'openai', ok: 'OpenAI-Key funktioniert.' },
-  },
-  {
-    title: 'OpenRouter',
-    fields: [
-      {
-        key: 'openrouterKey',
-        label: 'API-Key (für KI „OpenRouter“)',
-        placeholder: 'sk-or-…',
-        secret: true,
-      },
-    ],
-  },
-  {
     title: 'Shopware',
     fields: [
       { key: 'shopwareUrl', label: 'Shop-URL', placeholder: 'https://mein-shop.de' },
@@ -70,7 +48,7 @@ const SECTIONS: SectionDef[] = [
         secret: true,
       },
     ],
-    test: { kind: 'shopware', ok: 'Shopware-Anmeldung funktioniert.' },
+    test: { kind: 'shopware', ok: 'Shopware-Anmeldung funktioniert' },
     sync: 'shopware',
     shopwareIds: true,
   },
@@ -85,7 +63,7 @@ const SECTIONS: SectionDef[] = [
         secret: true,
       },
     ],
-    test: { kind: 'shopify', ok: 'Shopify-Verbindung funktioniert.' },
+    test: { kind: 'shopify', ok: 'Shopify-Verbindung funktioniert' },
     sync: 'shopify',
   },
   {
@@ -101,7 +79,7 @@ const SECTIONS: SectionDef[] = [
       },
       { key: 'tiktokShopCipher', label: 'Shop Cipher', placeholder: 'ROW_…' },
     ],
-    test: { kind: 'tiktok_shop', ok: 'TikTok Shop Verbindung funktioniert.' },
+    test: { kind: 'tiktok_shop', ok: 'TikTok Shop Verbindung funktioniert' },
     sync: 'tiktok_shop',
   },
   {
@@ -109,7 +87,7 @@ const SECTIONS: SectionDef[] = [
     fields: [
       { key: 'hubspotToken', label: 'Private-App-Token', placeholder: 'pat-…', secret: true },
     ],
-    test: { kind: 'hubspot', ok: 'HubSpot-Verbindung funktioniert.' },
+    test: { kind: 'hubspot', ok: 'HubSpot-Verbindung funktioniert' },
   },
   {
     title: 'Google Sheets',
@@ -129,7 +107,8 @@ const SECTIONS: SectionDef[] = [
 ];
 
 const inputs = new Map<DesktopCredKey, HTMLInputElement | HTMLTextAreaElement>();
-const syncButtons = new Map<CatalogShop, HTMLButtonElement>();
+const syncCounts = new Map<CatalogShop, number>();
+const metaUpdaters = new Map<string, () => void>();
 
 // Zugangsdaten erst speichern, dann mit den gespeicherten Werten arbeiten (wie in der Mobil-App).
 async function withSavedCreds(btn: HTMLButtonElement, fn: () => Promise<void>): Promise<void> {
@@ -144,16 +123,51 @@ async function withSavedCreds(btn: HTMLButtonElement, fn: () => Promise<void>): 
   }
 }
 
+function updateSectionMeta(title: string, metaEl: HTMLElement, syncShop?: CatalogShop): void {
+  const sectionDef = SECTIONS.find((s) => s.title === title);
+  if (!sectionDef) return;
+  const hasValue = sectionDef.fields.some((f) => {
+    const inputNode = inputs.get(f.key);
+    return inputNode && inputNode.value.trim().length > 0;
+  });
+  const count = syncShop ? (syncCounts.get(syncShop) ?? 0) : 0;
+  let text = hasValue ? 'Konfiguriert' : 'Nicht verbunden';
+  if (syncShop && count > 0) {
+    text += ` · ${count} Artikel`;
+  }
+  metaEl.textContent = text;
+}
+
 async function refreshSyncCounts(): Promise<void> {
   const counts = await vd.catalogCounts();
-  for (const [shop, btn] of syncButtons) btn.textContent = `Artikel sync (${counts[shop]})`;
+  for (const [shop, count] of Object.entries(counts)) {
+    syncCounts.set(shop as CatalogShop, count);
+  }
+  for (const updater of metaUpdaters.values()) updater();
 }
 
 export function initCredsForm(): void {
+  inputs.set('openaiKey', $<HTMLInputElement>('cred-openaiKey'));
+  inputs.set('openrouterKey', $<HTMLInputElement>('cred-openrouterKey'));
+
   const root = $('cred-sections');
   for (const section of SECTIONS) {
-    const box = el('div', undefined, 'cred-section');
-    box.append(el('h2', section.title));
+    const details = el('details', undefined, 'integration-card');
+
+    const summary = el('summary', undefined, 'integration-head');
+    const titleSpan = el('span', section.title, 'integration-title');
+    const rightSpan = el('span', undefined, 'integration-head-right');
+    const metaSpan = el('span', 'Nicht verbunden', 'integration-meta');
+    const chevronSvg = icon('chevron-down');
+    chevronSvg.classList.add('chevron');
+    rightSpan.append(metaSpan, chevronSvg);
+    summary.append(titleSpan, rightSpan);
+
+    const body = el('div', undefined, 'integration-body');
+
+    const updateMeta = () => updateSectionMeta(section.title, metaSpan, section.sync);
+    metaUpdaters.set(section.title, updateMeta);
+
     for (const f of section.fields) {
       const label = el('label', f.label, 'field');
       const input = f.multiline ? el('textarea') : el('input');
@@ -161,8 +175,9 @@ export function initCredsForm(): void {
       input.placeholder = f.placeholder;
       input.autocomplete = 'off';
       input.spellcheck = false;
+      input.addEventListener('input', updateMeta);
       label.append(input);
-      box.append(label);
+      body.append(label);
       inputs.set(f.key, input);
     }
     const actions = el('div', undefined, 'actions');
@@ -171,7 +186,7 @@ export function initCredsForm(): void {
       const b = button('Verbindung testen', () =>
         withSavedCreds(b, async () => {
           await vd.testIntegration(kind);
-          showBanner(ok);
+          showBanner(ok, 'success');
         }),
       );
       actions.append(b);
@@ -183,13 +198,13 @@ export function initCredsForm(): void {
           b.textContent = 'Synchronisiere…';
           try {
             const n = await vd.syncCatalog(shop);
-            showBanner(`${n} Artikel lokal gespeichert.`);
+            showBanner(`${n} Artikel lokal gespeichert`, 'success');
           } finally {
+            b.textContent = 'Artikel sync';
             await refreshSyncCounts();
           }
         }),
       );
-      syncButtons.set(shop, b);
       actions.append(b);
     }
     if (section.shopwareIds) {
@@ -198,13 +213,19 @@ export function initCredsForm(): void {
           const json = await vd.syncShopwareIds();
           const field = inputs.get('shopwareIds');
           if (field) field.value = json;
-          showBanner('Instanz-IDs wurden automatisch aus dem Shop gelesen und gespeichert.');
+          updateMeta();
+          showBanner('Instanz-IDs wurden automatisch aus dem Shop gelesen und gespeichert', 'success');
         }),
       );
       actions.append(b);
     }
-    if (actions.childElementCount) box.append(actions);
-    root.append(box);
+    if (actions.childElementCount) body.append(actions);
+    details.append(summary, body);
+    root.append(details);
+  }
+
+  for (const r of document.querySelectorAll<HTMLInputElement>('input[name="engine"]')) {
+    r.addEventListener('change', () => renderAiFields());
   }
 
   // Modellnamen sind anbieterspezifisch → beim Wechsel leeren (dann gilt der Standard).
@@ -222,18 +243,22 @@ export function initCredsForm(): void {
       await vd.saveSettings(collectAiSettings());
       await vd.saveCreds(collectCreds());
       await vd.testIntegration('ai');
-      showBanner('KI-Verbindung funktioniert.');
+      showBanner('KI-Verbindung funktioniert', 'success');
     } catch (e) {
-      showBanner(errorMessage(e));
+      showBanner(errorMessage(e), 'error');
     } finally {
       btn.disabled = false;
-      btn.textContent = 'KI testen';
+      btn.textContent = 'Verbindung testen';
     }
   });
 }
 
 function renderAiFields(): void {
   const provider = $<HTMLSelectElement>('ai-provider').value as LlmProvider;
+  const engineOpenAi =
+    document.querySelector<HTMLInputElement>('input[name="engine"]:checked')?.value === 'openai';
+  $('openai-key-field').classList.toggle('hidden', provider !== 'openai' && !engineOpenAi);
+  $('openrouter-key-field').classList.toggle('hidden', provider !== 'openrouter');
   $('ollama-url-field').classList.toggle('hidden', provider !== 'ollama');
   $('ollama-load-models').classList.toggle('hidden', provider !== 'ollama');
   $('ai-model-hint').textContent =
@@ -266,12 +291,13 @@ async function loadOllamaModels(announce: boolean): Promise<void> {
     if (announce) {
       showBanner(
         models.length
-          ? `${models.length} Ollama-Modelle gefunden – im Feld „Modell“ auswählen.`
-          : 'Ollama läuft, aber es ist kein Modell installiert (z. B. „ollama pull qwen3:8b“).',
+          ? `${models.length} Ollama-Modelle gefunden – im Feld „Modell“ auswählen`
+          : 'Ollama läuft, aber es ist kein Modell installiert (z. B. „ollama pull qwen3:8b“)',
+        models.length ? 'info' : 'error',
       );
     }
   } catch (e) {
-    if (announce) showBanner(errorMessage(e));
+    if (announce) showBanner(errorMessage(e), 'error');
   }
 }
 

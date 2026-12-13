@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AudioChunk, Segment, Session, SessionSummary } from '../shared/types';
 import { SPEAKER_LABEL } from '../shared/types';
+import { taskKey } from '../shared/tasks';
 import { encodeWav16 } from '../shared/audio';
 import { formatClock, formatDate } from '../shared/format';
 import { computeMetrics } from '../shared/metrics';
@@ -13,7 +14,7 @@ export const IDLE_CLOSE_MS = 5 * 60_000;
 
 const percent = (ratio: number) => `${Math.round(ratio * 100)} %`;
 
-export function toMarkdown(session: Session): string {
+export function toMarkdown(session: Session, doneTaskKeys?: ReadonlySet<string>): string {
   const end = session.endedAt ?? session.segments.at(-1)?.endedAt ?? session.startedAt;
   const out = [
     `# ${session.title}`,
@@ -32,7 +33,12 @@ export function toMarkdown(session: Session): string {
       );
     }
     if (summary.actionItems.length) {
-      out.push('## To-dos', summary.actionItems.map((a) => `- [ ] ${a}`).join('\n'));
+      out.push(
+        '## To-dos',
+        summary.actionItems
+          .map((a) => `- [${doneTaskKeys?.has(taskKey(a)) ? 'x' : ' '}] ${a}`)
+          .join('\n'),
+      );
     }
   }
 

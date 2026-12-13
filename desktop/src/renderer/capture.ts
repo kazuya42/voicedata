@@ -15,7 +15,10 @@ export class CaptureController {
   private streams: MediaStream[] = [];
   private segmenters: ChunkSegmenter[] = [];
 
-  constructor(private readonly onError: (message: string) => void) {}
+  constructor(
+    private readonly onError: (message: string) => void,
+    private readonly onLevel?: (channel: Channel, level: number) => void,
+  ) {}
 
   get running(): boolean {
     return this.ctx !== null;
@@ -69,6 +72,8 @@ export class CaptureController {
   }
 
   async stop(): Promise<void> {
+    this.onLevel?.('mic', 0);
+    this.onLevel?.('system', 0);
     for (const s of this.segmenters) s.flush();
     this.segmenters = [];
     for (const stream of this.streams) for (const t of stream.getTracks()) t.stop();
@@ -81,18 +86,33 @@ export class CaptureController {
   private attach(channel: Channel, stream: MediaStream): void {
     const ctx = this.ctx;
     if (!ctx) return;
+    let lastEmit = 0;
     const segmenter = new ChunkSegmenter(channel, (chunk) => window.vd.sendChunk(chunk));
     const source = ctx.createMediaStreamSource(stream);
     // Keine Ausgänge: reine Senke, nicht mit ctx.destination verbunden – nichts wird abgespielt.
     const node = new AudioWorkletNode(ctx, 'vd-capture', { numberOfInputs: 1, numberOfOutputs: 0 });
     node.port.onmessage = (e: MessageEvent<Float32Array>) => {
-      segmenter.push(downsampleTo16k(e.data, ctx.sampleRate), Date.now());
+      const pcm = downsampleTo16k(e.data, ctx.sampleRate);
+      segmenter.push(pcm, Date.now());
+      if (this.onLevel) {
+        const now = Date.now();
+        if (now - lastEmit >= 60) {
+          lastEmit = now;
+          let sum = 0;
+          for (let i = 0; i < e.data.length; i++) sum += e.data[i] * e.data[i];
+          const rms = Math.sqrt(sum / (e.data.length || 1));
+          const level =
+            rms > 0.0005 ? Math.min(1, Math.pow(rms * 6, 0.65)) : 0;
+          this.onLevel(channel, level);
+        }
+      }
     };
     source.connect(node);
     const track = stream.getAudioTracks()[0];
     track.onended = () => {
       segmenter.flush();
       node.port.onmessage = null;
+      this.onLevel?.(channel, 0);
       this.onError(`${CHANNEL_NAME[channel]} wurde getrennt`);
     };
     this.streams.push(stream);

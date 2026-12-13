@@ -1,5 +1,6 @@
 // Kleine DOM-Helfer, die alle Renderer-Module teilen.
 import type { VdApi } from '../shared/types';
+import { icon } from './icons';
 
 declare global {
   interface Window {
@@ -40,14 +41,55 @@ export function errorMessage(e: unknown): string {
   );
 }
 
+export type BannerKind = 'info' | 'success' | 'error' | 'progress';
+export type BannerAction = { label: string; onClick: () => void };
+
 let bannerTimer: number | undefined;
-export function showBanner(message: string): void {
+export function showBanner(
+  message: string,
+  kind: BannerKind = 'error',
+  action?: BannerAction,
+): void {
   const banner = $('banner');
-  banner.textContent = message;
-  banner.classList.remove('hidden');
+  if (!action) {
+    if (/Bildschirm-?\s*&\s*Systemaudioaufnahme|Bildschirmaufnahme/i.test(message)) {
+      action = {
+        label: 'Systemeinstellungen öffnen',
+        onClick: () => void vd.openPrivacySettings('screen'),
+      };
+    } else if (/Mikrofon.*(nicht verfügbar|verweigert|Systemeinstellungen)/i.test(message)) {
+      action = {
+        label: 'Systemeinstellungen öffnen',
+        onClick: () => void vd.openPrivacySettings('microphone'),
+      };
+    } else if (/Kalender-?Zugriff|Datenschutz.*Kalender/i.test(message)) {
+      action = {
+        label: 'Systemeinstellungen öffnen',
+        onClick: () => void vd.openPrivacySettings('calendar'),
+      };
+    }
+  }
+  const parts: Node[] = [el('span', message, 'banner-text')];
+  if (action) {
+    const btn = el('button', undefined, 'banner-action');
+    btn.type = 'button';
+    btn.append(document.createTextNode(action.label), icon('arrow-up-right'));
+    btn.addEventListener('click', action.onClick);
+    parts.push(btn);
+  }
+  banner.replaceChildren(...parts);
+  banner.className = `banner ${kind === 'progress' ? 'info' : kind}`;
   clearTimeout(bannerTimer);
-  bannerTimer = window.setTimeout(() => banner.classList.add('hidden'), 15_000);
+  if (kind !== 'progress') {
+    const ms = action ? 20_000 : kind === 'error' ? 12_000 : 6_000;
+    bannerTimer = window.setTimeout(() => banner.classList.add('hidden'), ms);
+  }
 }
 
-export type View = 'live' | 'meetings' | 'order' | 'orders' | 'settings';
-export const VIEWS: View[] = ['live', 'meetings', 'order', 'orders', 'settings'];
+export function hideBanner(): void {
+  clearTimeout(bannerTimer);
+  $('banner').classList.add('hidden');
+}
+
+export type View = 'live' | 'meetings' | 'tasks' | 'notes' | 'order' | 'orders' | 'settings';
+export const VIEWS: View[] = ['live', 'meetings', 'tasks', 'notes', 'order', 'orders', 'settings'];

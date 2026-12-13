@@ -1,93 +1,118 @@
 # VoiceData Desktop
 
-macOS menu-bar companion for VoiceData. While **Meeting-Aufnahme** is on, it records the microphone
-(`Ich`) and system audio (`Teilnehmer`, e.g. Zoom/Teams/Meet), transcribes live in 5–20 s chunks
-and stores every meeting under `~/Library/Application Support/VoiceData Desktop/sessions/`.
-Closing the window keeps it running in the menu bar (`VD` / `● VD` while recording).
+VoiceData Desktop ist eine native macOS-Anwendung und Menüleisten-App für Live-Meeting-Transkription, Gesprächsanalyse, Aufgaben-Management, Notizen, Terminextraktion mit direktem Apple-Kalender-Push sowie KI-gestützte Bestellerfassung.
 
-## After the meeting
+- **Betriebsmodus:** Hintergrunddienst in der Menüleiste (`VD` / `● VD`)
+- **Globales Tastenkürzel:** `⌃⌥V` (Fenster aus jeder App nach vorne holen / ausblenden)
+- **Lokale Datenablage:** `~/Library/Application Support/VoiceData Desktop/`
 
-A meeting ends after 5 minutes without speech or when recording is switched off. Then:
+---
 
-- **Summary** (_Einstellungen › Nach dem Meeting_, on by default): overview, key points by topic
-  and to-dos with the configured AI (see below). Meetings with fewer than 30 words are skipped;
-  any meeting can be summarized manually from its detail view.
-- **Conversation statistics** (no AI, always shown): talk share, speaking time, words, pace,
-  questions and longest monologue for `Ich` vs `Teilnehmer`.
-- **n8n webhook** (optional): `POST` JSON to the configured URL with `event`
-  (`meeting.completed` / `test`), `meeting`, `summary`, `metrics`, `transcript` and `markdown`
-  (header `X-VoiceData-Event`). Sent once without retry; resend from the detail view.
-  Local/LAN n8n URLs are allowed.
+## 1. Überblick
 
-Summary prompts and statistics are adapted from
-[call.md](https://github.com/video-db/call.md) without its VideoDB dependency.
+VoiceData Desktop wurde speziell für macOS (Apple Silicon, ab macOS 14.2) entwickelt. Die Anwendung läuft ressourcenschonend im Hintergrund und bietet native Integrationen für Audio-CoreAudio-Taps, Apple EventKit, Screen-Vision-OCR und native N-API-Dateierweiterungen.
 
-## Orders (features of the VoiceData mobile app)
+| Kategorie | Beschreibung |
+| :--- | :--- |
+| **Plattform** | macOS (Apple Silicon, macOS 14.2+) |
+| **Architektur** | Electron + Vanilla TypeScript + Native Swift/Objective-C/C++ Helper (`vendor/`) |
+| **Sicherheit** | Lokale Verschlüsselung via `safeStorage` (Keychain), 100 % Offline-Modus möglich (Whisper + Ollama) |
+| **Schnittstellen** | Apple Kalender, Google Kalender, Outlook 365, Slack, Microsoft Teams, n8n, Shopware 6, Shopify, TikTok Shop, HubSpot |
 
-- **Bestellung:** dictate an order (max. 5 min) → transcription (local Whisper or OpenAI) → the AI
-  extracts customer, address, product, quantity and an optional delivery address → review/edit with
-  article autocomplete and search from the local catalog → preview for the target system →
-  confirm. Targets: Shopware, Shopify, TikTok Shop (orders), HubSpot (contact + deal),
-  Google Sheets (Apps Script push or copy row + open sheet), CSV (save/copy), E-Mail (draft in
-  the mail app). Meetings can be turned into an order via _Als Bestellung übernehmen_.
-- **Transkripte:** all dictated orders with status draft/sent; click to reopen, delete.
-- **Einstellungen:** credentials for all integrations (encrypted in the macOS keychain via
-  `safeStorage`), connection tests, article sync per shop, Shopware instance-ID sync.
+---
 
-The integrations use the same modules as the mobile app (`../src/lib`). The article catalog is
-stored as `catalog.json`, orders as `orders.json` in the app data folder.
+## 2. Alle Funktionsbereiche im Detail
 
-## AI provider
+### Live-Aufnahme & Meetings
+- **Audio-Quellen:** Parallele Aufnahme von Mikrofon (`Ich`) und Systemaudio (`Teilnehmer`) via CoreAudio Tap.
+- **Echtzeit-Feedback:** Live-Pegelanzeige, Audiostatus und automatischer Retry für fehlgeschlagene Audio-Segmente.
+- **Nachbereitung:** Automatische KI-Zusammenfassung des Transkripts, Sprechererkennung und offline verfügbare Gesprächsstatistik.
 
-Summaries and order extraction use the provider chosen in _Einstellungen › KI_:
+### Aktionen aus Meetings & Transkript-Zeilen
+- **Direktaktionen:** Erstellung von Aufgaben, Notizen oder Terminen direkt aus dem Gesamtkollaborationskontext oder über 1-Klick-Zeilen-Icons im Transkript.
+- **Status-Markierung:** Visuelle Markierung bereits übernommener Zeilen zur Vermeidung von Doppelarbeit.
 
-| Provider | Key | Default model |
-|---|---|---|
-| OpenAI | OpenAI API key | `gpt-4o-mini` |
-| OpenRouter | OpenRouter API key | `openai/gpt-4o-mini` (any OpenRouter model id) |
-| Ollama | none – runs locally (`http://localhost:11434`) | pick an installed model (_Installierte Modelle laden_) |
+### Termin-Extraktion & Kalender-Integration
+- **Parser:** Kombination aus lokalem deutschen Datums-/Uhrzeit-Parser und KI-Extraktion.
+- **Zielsysteme:**
+  - **Apple Kalender:** Direkter Push über den nativen EventKit-Helfer `vendor/vd-calendar`.
+  - **Cloud-Kalender:** Google Kalender und Outlook 365.
+  - **Export:** Standardkonformer RFC-5545 `.ics`-Export.
 
-Transcription is separate (local Whisper or OpenAI `gpt-transcribe`). With local Whisper + Ollama
-nothing leaves the Mac. Local models are slower (first call loads the model).
+### Teilen & Multi-Format-Export
+- **Inhaltsfilter:** *Komplett*, *Nur Zusammenfassung & To-dos* oder *Nur Transkript*.
+- **Webhooks & Chat:** Slack (`mrkdwn` & Block-Kit-Webhook), Microsoft Teams (Adaptive-Card-v1.4-Webhook) und n8n-Webhook.
+- **Dateiexporte:** E-Mail-Protokoll, Markdown (`.md`), Untertitel (`.srt`, `.vtt`), CSV (mit UTF-8-BOM) und JSON.
 
-## Requirements
+### Aufgaben-Board & Notizen
+- **Kanban-Ansicht:** 3-Spalten-Board (`Neu`, `In Bearbeitung`, `Fertig`) mit Diktierfunktion und ausklappbaren Details.
+- **Wartung:** Automatische 14-Tage-Bereinigung, uneingeschränkter Betrieb auch ohne aktiven KI-Key, Markdown- und Zwischenablage-Export.
 
-- Apple Silicon Mac, macOS 14.2+ (system audio via CoreAudio Tap)
-- Local engine: nothing to install – the app ships its own `whisper-cli` (whisper.cpp, Metal).
-  Download a model in _Einstellungen_. (`npm start` in development uses Homebrew's
-  `whisper-cli` instead: `brew install whisper-cpp`.)
-- OpenAI engine: API key with access to `gpt-transcribe`.
+### E-Mail-Import, Outlook-Drag-&-Drop & Bildschirm-OCR
+- **Dateizugriff:** Natives `vendor/vd-file-promise.node` (`NSFilePromiseReceiver`-Addon) für direktes Ziehen von E-Mails und Anhängen aus Microsoft Outlook für Mac und Apple Mail.
+- **E-Mail-Parsing:** `.eml`-Verarbeitung via `postal-mime`.
+- **Screen-OCR:** Mehrteiliger Bildschirm-Scan über das lokale Apple Vision OCR Framework (`vendor/vd-ocr`).
 
-## Commands
+### Bestellung & Transkripte
+- **E-Commerce & CRM:**
+  - Shopware 6 (inkl. IDs-Sync & Basic-Auth)
+  - Shopify & TikTok Shop (Katalog-Sync)
+  - HubSpot (Kontakt- & Deal-Verknüpfung)
+  - Google Sheets (Push & Zeilenkopie)
+- **Export:** CSV-Einzel- und Sammelexport sowie E-Mail-Versand.
+
+### Oberfläche, Navigation & Datenschutz
+- **Themes:** Dark, Light und System-Modus mit umschaltbarer Sidebar.
+- **Navigation:** Einzeln deaktivierbare Navigationsbereiche unter *Einstellungen › Bereiche in der Navigation*.
+- **Datenschutz & Security:** `safeStorage`-Verschlüsselung für API-Schlüssel, direkte Links in die macOS-Systemeinstellungen (Mikrofon, Bildschirmaufnahme, Kalender) sowie kompletter Offline-Betrieb (Whisper + Ollama).
+
+---
+
+## 3. Systemvoraussetzungen & Native Helfer (`vendor/`)
+
+Für die Ausführung der nativen Systemfunktionen werden folgende Komponenten benötigt:
+
+- **Hardware & OS:** Apple Silicon Mac (M1/M2/M3/M4), macOS 14.2 oder neuer.
+- **Native Binaries und Helfer in `vendor/`:**
+  - `vendor/whisper-cli`: Lokale Spracherkennung (gebaut via `scripts/build-whisper.sh`, optimiert für whisper.cpp Metal).
+  - `vendor/vd-ocr`: Apple Vision OCR-Dienst (gebaut via `scripts/build-ocr.sh`).
+  - `vendor/vd-file-promise.node`: N-API Addon für AppKit `NSFilePromiseReceiver` (gebaut via `scripts/build-file-promise.sh`).
+  - `vendor/vd-calendar`: Apple EventKit Kalender-Helfer mit eingebetteter `Info.plist` (gebaut via `scripts/build-calendar.sh`).
+
+---
+
+## 4. Entwicklung, Tests & Release / Notarisierung
+
+### Befehlsübersicht (`package.json`)
 
 ```bash
+# Abhängigkeiten installieren
 npm install
-npm test          # unit tests
+
+# TypeScript Typen prüfen
 npm run typecheck
-npm start         # dev run – system audio permission is attributed to the terminal here
-npm run pack:mac  # release/mac-arm64/VoiceData Desktop.app – local test build, not notarized
-npm run dist:mac  # signed + notarized DMG (app and DMG stapled) and ZIP in release/
+
+# Tests ausführen
+npm test
+
+# Native Helfer und Vendor-Binaries bauen
+npm run vendor
+
+# Entwicklungsumgebung starten
+npm start
+
+# Lokales Packaging (macOS)
+npm run pack:mac
+
+# Distribution / Build für macOS (inkl. Signierung & notarytool-Hinweis für Team QCXF9R86DK)
+npm run dist:mac
 ```
 
-`pack:mac`/`dist:mac` first build `vendor/whisper-cli` from whisper.cpp v1.9.5 if it is missing
-(`scripts/build-whisper.sh`; needs Xcode CLT, `cmake`, `ninja`).
-
-### Release for other Macs
-
-Needs the _Developer ID Application_ certificate in the keychain and notarization credentials
-stored once as keychain profile `voicedata-notary`:
+### Notarisierungshinweis
+Für Release-Builds (`npm run dist:mac`) wird die Apple-Notarisierung über das einmalig in der Keychain hinterlegte Profil `voicedata-notary` (`APPLE_KEYCHAIN_PROFILE`, Team `QCXF9R86DK`) ausgeführt:
 
 ```bash
 xcrun notarytool store-credentials voicedata-notary \
   --apple-id <apple-id-email> --team-id QCXF9R86DK
-# prompts for an app-specific password (appleid.apple.com › Sign-In & Security)
 npm run dist:mac
 ```
-
-Ship `release/VoiceData Desktop-<version>-arm64.dmg`. On the other Mac: open the DMG, drag the
-app to _Applications_, start it, allow Microphone and System Audio Recording on first recording,
-download a model in _Einstellungen_. Bump `version` in `package.json` for each release.
-
-On first start of the recording macOS asks for **Microphone** and **System Audio Recording**
-(System Settings › Privacy & Security). Use headphones: on speakers the participants' voices also
-reach the microphone and get transcribed twice.

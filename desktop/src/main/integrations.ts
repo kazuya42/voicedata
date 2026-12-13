@@ -4,11 +4,11 @@
 import type { HubspotCreds } from '../../../src/lib/hubspot';
 import { hubspotConfirm, hubspotPreview, testHubspot } from '../../../src/lib/hubspot';
 import {
-  buildCsv,
   buildEmailText,
   buildSheetsRow,
   pushToGoogleSheets,
 } from '../../../src/lib/localTargets';
+import { buildDesktopOrderCsv } from '../shared/exports';
 import type { ShopifyCreds } from '../../../src/lib/shopify';
 import {
   fetchAllShopifyProducts,
@@ -133,7 +133,7 @@ export async function previewOrder(
   if (target === 'shopify') return shopifyPreview(fields, shopifyCreds(c));
   if (target === 'tiktok_shop') return tiktokPreview(fields, tiktokCreds(c));
   if (target === 'hubspot') return hubspotPreview(fields, hubspotCreds(c));
-  if (target === 'csv') return buildCsv(fields);
+  if (target === 'csv') return { type: 'csv', data: buildDesktopOrderCsv(fields) };
   if (target === 'email') return buildEmailText(fields);
   return buildSheetsRow(fields, c.googleSheetId);
 }

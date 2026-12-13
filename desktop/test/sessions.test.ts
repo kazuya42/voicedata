@@ -98,4 +98,20 @@ describe('SessionStore', () => {
     expect(md).toContain('Ich:** Hallo zusammen');
     expect(md).toContain('Teilnehmer:** _(Transkription fehlgeschlagen: HTTP 401)_');
   });
+
+  test('toMarkdown renders action items with correct checked state when doneTaskKeys provided', () => {
+    const store = new SessionStore(dir);
+    const id = store.sessionForChunk(chunk(T0));
+    store.update(id, (s) => {
+      s.summary = {
+        overview: 'Overview',
+        keyPoints: [],
+        actionItems: ['Angebot senden', 'Rückruf planen'],
+        generatedAt: Date.now(),
+      };
+    });
+    const md = toMarkdown(store.get(id)!, new Set(['angebot senden']));
+    expect(md).toContain('- [x] Angebot senden');
+    expect(md).toContain('- [ ] Rückruf planen');
+  });
 });

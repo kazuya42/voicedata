@@ -8,17 +8,36 @@ import type {
   TargetSystem,
   Transcript,
 } from '../../../src/lib/types';
+import { TARGET_LABELS } from '../../../src/lib/types';
 import type { LlmProvider } from '../../../src/lib/llm';
 
+export type { ParsedFields, Transcript, TargetSystem, CatalogProduct, CatalogShop, CredKey, PreviewData };
+export { TARGET_LABELS };
+
 export type Channel = 'mic' | 'system';
+export type PrivacyPane = 'screen' | 'microphone' | 'calendar';
 export type EngineId = 'local' | 'openai';
 export type LocalModel = 'base' | 'small' | 'large-v3-turbo-q5_0';
 export type Language = 'de' | 'en' | 'auto';
+export type ThemeMode = 'dark' | 'light' | 'system';
+export type ExportScope = 'full' | 'summary' | 'transcript';
+export type ShareChannel = 'slack' | 'teams';
+export type ToggleableView = 'live' | 'meetings' | 'tasks' | 'notes' | 'order' | 'orders';
+export const TOGGLEABLE_VIEWS: ToggleableView[] = [
+  'live',
+  'meetings',
+  'tasks',
+  'notes',
+  'order',
+  'orders',
+];
 
 export type Settings = {
   engine: EngineId;
   localModel: LocalModel;
   language: Language;
+  theme: ThemeMode;
+  hiddenViews: ToggleableView[];
   captureMic: boolean;
   captureSystem: boolean;
   captureEnabled: boolean;
@@ -31,6 +50,8 @@ export type Settings = {
   // Optional: fertiges Meeting an einen n8n-Webhook (oder jede andere URL) senden.
   webhookEnabled: boolean;
   webhookUrl: string;
+  slackWebhookUrl: string;
+  teamsWebhookUrl: string;
 };
 
 export type SettingsPatch = Partial<Settings>;
@@ -71,6 +92,14 @@ export type MeetingSummary = {
 
 export type WebhookResult = { sentAt: number; ok: boolean; status?: number; error?: string };
 
+export type NativeDropFile = { name: string; bytes: Uint8Array };
+export type NativeDropEvent = {
+  files: NativeDropFile[];
+  html?: string;
+  text?: string;
+  error?: string;
+};
+
 export type ConversationMetrics = {
   durationSeconds: number; // Meeting-Dauer (erstes bis letztes Segment)
   talkSeconds: { me: number; them: number };
@@ -102,6 +131,50 @@ export type SessionSummary = {
   preview: string;
 };
 
+export type TaskStatus = 'new' | 'doing' | 'done';
+export type TaskSource = { sessionId: string; sessionTitle: string };
+
+export type TaskInput = string | { title: string; details?: string };
+
+export type Task = {
+  id: string;
+  title: string;
+  details?: string;
+  status: TaskStatus;
+  order: number; // Position innerhalb der Spalte, 0 = oben
+  createdAt: number;
+  updatedAt: number;
+  doneAt?: number; // gesetzt, solange die Aufgabe in „Fertig“ liegt
+  source?: TaskSource; // fehlt bei manuell angelegten Aufgaben
+};
+
+// Freie Notiz; die erste Zeile dient als Titel.
+export type Note = { id: string; text: string; createdAt: number; updatedAt: number };
+
+export type CalendarEventDraft = {
+  title: string;
+  startIso: string; // Lokale Zeit 'YYYY-MM-DDTHH:mm'
+  endIso: string;   // Lokale Zeit 'YYYY-MM-DDTHH:mm'
+  allDay: boolean;
+  location: string;
+  description: string;
+};
+
+export type AppleCalendarInfo = {
+  id: string;
+  title: string;
+  source: string;
+  isDefault: boolean;
+};
+
+export type AppleCalendarPushResult = {
+  added: number;
+  calendarTitle: string;
+};
+
+// Ein Scan-Ausschnitt: Vorschaubild (data:-URL) und erkannte Zeilen von oben nach unten.
+export type ScanPart = { thumb: string; lines: string[] };
+
 export type CaptureState = { enabled: boolean; mic: boolean; system: boolean };
 export type SegmentEvent = { sessionId: string; segment: Segment };
 export type QueueEvent = { pending: number };
@@ -115,6 +188,8 @@ export const DEFAULT_SETTINGS: Settings = {
   engine: 'local',
   localModel: 'small',
   language: 'de',
+  theme: 'dark',
+  hiddenViews: [],
   captureMic: true,
   captureSystem: true,
   captureEnabled: false,
@@ -124,6 +199,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autoSummary: true,
   webhookEnabled: false,
   webhookUrl: '',
+  slackWebhookUrl: '',
+  teamsWebhookUrl: '',
 };
 
 // Verbindungstests in den Einstellungen.
@@ -170,8 +247,33 @@ export const IPC = {
   orderConfirm: 'order:confirm',
   orderSheetsPush: 'order:sheets-push',
   saveCsv: 'file:save-csv',
+  saveTextFile: 'file:save-text',
   copyText: 'clipboard:copy',
   openExternal: 'shell:open-external',
+  openPrivacy: 'shell:open-privacy',
+  aiConfigured: 'ai:configured',
+  tasksList: 'tasks:list',
+  tasksAdd: 'tasks:add',
+  tasksRename: 'tasks:rename',
+  tasksMove: 'tasks:move',
+  tasksDelete: 'tasks:delete',
+  notesList: 'notes:list',
+  notesCreate: 'notes:create',
+  notesUpdate: 'notes:update',
+  notesDelete: 'notes:delete',
+  transcribe: 'audio:transcribe',
+  scanCapture: 'scan:capture',
+  ocrImage: 'scan:ocr-image',
+  nativeDragState: 'drop:drag-state',
+  nativeDrop: 'drop:native',
+  tasksFromText: 'tasks:from-text',
+  calendarExtract: 'calendar:extract',
+  appleCalendarsList: 'calendar:apple-list',
+  appleCalendarPush: 'calendar:apple-push',
+  calendarOpenIcs: 'calendar:open-ics',
+  saveIcs: 'file:save-ics',
+  sessionShareWebhook: 'sessions:share-webhook',
+  shareWebhookTest: 'share:webhook-test',
 } as const;
 
 // API, die das Preload-Skript als window.vd bereitstellt.
@@ -201,6 +303,8 @@ export type VdApi = {
   sendSessionWebhook(id: string): Promise<WebhookResult>;
   testWebhook(url: string): Promise<WebhookResult>;
   onSessionUpdated(cb: (e: { sessionId: string }) => void): () => void;
+  onNativeDragState(cb: (e: { active: boolean }) => void): () => void;
+  onNativeDrop(cb: (e: NativeDropEvent) => void): () => void;
   // Bestellungen (Funktionen der Mobil-App)
   syncCatalog(shop: CatalogShop): Promise<number>;
   catalogCounts(): Promise<Record<CatalogShop, number>>;
@@ -223,6 +327,47 @@ export type VdApi = {
   ): Promise<string>;
   pushOrderToSheets(fields: ParsedFields, transcriptId: string | null): Promise<string>;
   saveCsv(csv: string): Promise<boolean>;
+  saveTextFile(defaultName: string, content: string): Promise<boolean>;
   copyText(text: string): Promise<void>;
   openExternal(url: string): Promise<void>;
+  openPrivacySettings(pane: PrivacyPane): Promise<void>;
+  // Aufgaben-Board
+  listTasks(): Promise<Task[]>;
+  // Legt neue Aufgaben in „Neu“ an; Dubletten aus demselben Meeting werden übersprungen.
+  addTasks(items: TaskInput[], source?: TaskSource): Promise<Task[]>;
+  aiConfigured(): Promise<boolean>;
+  renameTask(id: string, title: string): Promise<void>;
+  moveTask(id: string, status: TaskStatus, index: number): Promise<void>;
+  deleteTask(id: string): Promise<void>;
+  // Notizen (neueste zuerst)
+  listNotes(): Promise<Note[]>;
+  createNote(text: string): Promise<Note>;
+  updateNote(id: string, text: string): Promise<void>;
+  deleteNote(id: string): Promise<void>;
+  // Diktat (16 kHz mono PCM) → Text mit der eingestellten Transkriptions-Engine.
+  transcribe(pcm: Float32Array): Promise<string>;
+  // Import (Bestellung, Notizen, Aufgaben): Bildschirmbereich scannen bzw. Bild erkennen.
+  // scanCapture liefert null, wenn die Auswahl mit Esc abgebrochen wurde.
+  scanCapture(): Promise<ScanPart | null>;
+  ocrImage(bytes: Uint8Array, ext: string): Promise<string[]>;
+  // KI schlägt Aufgaben aus einem Text vor (E-Mail, Scan).
+  tasksFromText(text: string): Promise<string[]>;
+  extractCalendarEvents(
+    text: string,
+    referenceMs: number,
+    fallbackTitle: string,
+  ): Promise<CalendarEventDraft[]>;
+  listAppleCalendars(): Promise<AppleCalendarInfo[]>;
+  pushToAppleCalendar(
+    events: CalendarEventDraft[],
+    calendarId?: string,
+  ): Promise<AppleCalendarPushResult>;
+  openIcsInCalendarApp(ics: string, title?: string): Promise<void>;
+  saveIcs(ics: string, defaultName?: string): Promise<boolean>;
+  sendSessionShare(
+    sessionId: string,
+    channel: ShareChannel,
+    scope: ExportScope,
+  ): Promise<WebhookResult>;
+  testShareWebhook(channel: ShareChannel, url: string): Promise<WebhookResult>;
 };

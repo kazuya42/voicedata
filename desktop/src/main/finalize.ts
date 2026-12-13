@@ -19,6 +19,8 @@ export class MeetingFinalizer {
     private readonly store: SessionStore,
     private readonly queue: TranscriptionQueue,
     private readonly emit: (channel: string, payload: unknown) => void,
+    private readonly doneKeysForSession: (sessionId: string) => ReadonlySet<string> = () =>
+      new Set(),
   ) {}
 
   // Automatisch nach Meeting-Ende; Fehler werden in der Session vermerkt, nie geworfen.
@@ -77,7 +79,7 @@ export class MeetingFinalizer {
     if (!url) throw new Error('Keine Webhook-URL eingetragen');
     const session = this.store.get(sessionId);
     if (!session) throw new Error('Meeting nicht gefunden');
-    const result = await sendWebhook(url, buildPayload(session, 'meeting.completed'));
+    const result = await sendWebhook(url, buildPayload(session, 'meeting.completed', this.doneKeysForSession(sessionId)));
     this.store.update(sessionId, (s) => {
       s.webhook = result;
     });

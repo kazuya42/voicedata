@@ -1,7 +1,6 @@
 // Bestellung & Transkripte – die Funktionen der Mobil-App auf dem Desktop:
-// Diktat → Transkription → KI-Feldextraktion → Prüfen/Bearbeiten (mit Artikelsuche) →
-// Vorschau für das Zielsystem → Bestellen/Übertragen bzw. CSV/E-Mail/Google Sheets.
 import { emptyFields, TARGET_LABELS } from '../../../src/lib/types';
+import { buildOrdersListCsv } from '../shared/exports';
 import type {
   CatalogProduct,
   CatalogShop,
@@ -14,8 +13,13 @@ import type {
   Transcript,
 } from '../../../src/lib/types';
 import type { View } from './dom';
-import { $, button, el, errorMessage, vd } from './dom';
+import { $, button, el, errorMessage, hideBanner, showBanner, vd } from './dom';
+import { scanDialog, textDialog, enableImportDrop } from './import';
+import { icon, setButtonContent } from './icons';
 import { MAX_MEMO_MS, MemoRecorder } from './memo';
+
+const formatEuro = (v: number) =>
+  `${v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
 const TARGETS: TargetSystem[] = [
   'shopware',
@@ -42,16 +46,6 @@ const TEXT_FIELDS = [
   'deliveryCity',
 ] as const;
 
-const PREVIEW_TITLE: Record<PreviewData['type'], string> = {
-  shopware_preview: 'Vorschau: Shopware Bestellung',
-  shopify_preview: 'Vorschau: Shopify Bestellung',
-  tiktok_preview: 'Vorschau: TikTok Shop Bestellung',
-  hubspot_preview: 'Vorschau: HubSpot Kontakt + Deal',
-  csv: 'Vorschau: CSV Export',
-  email: 'Vorschau: E-Mail Entwurf',
-  google_sheets: 'Vorschau: Google Sheets Zeile',
-};
-
 let target: TargetSystem = 'shopware';
 let transcriptId: string | null = null;
 let navigate: (view: View) => void = () => {};
@@ -72,7 +66,6 @@ function setFields(f: ParsedFields): void {
   input('quantity').value = String(f.quantity || 1);
 }
 
-// Statusmeldung im Bestell-Bereich (wie die Statuskarte der Mobil-App).
 function message(kind: 'info' | 'success' | 'error', text: string): void {
   const box = $('order-message');
   box.className = `message ${kind}`;
@@ -105,7 +98,6 @@ function renderTargets(): void {
   $('product-search-open').classList.toggle('hidden', !CATALOG_SHOPS.includes(target));
 }
 
-// Transkript (neu diktiert, aus Meeting oder aus der Liste) in den Editor laden.
 export function openOrder(t: Transcript): void {
   transcriptId = t.id;
   setFields(t.fields);
@@ -126,7 +118,32 @@ export async function openOrderFromText(text: string): Promise<void> {
   }
 }
 
-// ---------- Diktat ----------
+export async function importOrders(texts: string[]): Promise<void> {
+  if (texts.length === 1) {
+    await openOrderFromText(texts[0]);
+  } else if (texts.length > 1) {
+    navigate('orders');
+    showBanner('Verarbeite Bestellungen…', 'progress');
+    let successCount = 0;
+    let errorCount = 0;
+    for (const text of texts) {
+      try {
+        await vd.orderFromText(text);
+        successCount++;
+      } catch {
+        errorCount++;
+      }
+    }
+    hideBanner();
+    await renderOrdersList();
+    if (errorCount === 0) {
+      showBanner(`${successCount} Bestellungen erfolgreich importiert`, 'success');
+    } else {
+      showBanner(`${successCount} importiert, ${errorCount} fehlgeschlagen`, 'error');
+    }
+  }
+}
+
 function formatDuration(ms: number): string {
   const s = Math.floor(ms / 1000);
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -136,265 +153,319 @@ async function toggleMemo(): Promise<void> {
   const btn = $<HTMLButtonElement>('memo-toggle');
   if (!memo.recording) {
     try {
-      await memo.start(() => {
-        message('info', 'Die Aufnahme wurde nach 5 Minuten automatisch gestoppt.');
-        void toggleMemo();
-      });
+      await memo.start(
+        () => {
+          message('info', 'Die Aufnahme wurde nach 5 Minuten automatisch gestoppt');
+          void toggleMemo();
+        },
+        (level) => {
+          $('meter-memo-fill').style.transform = `scaleX(${level.toFixed(3)})`;
+        },
+      );
+      setButtonContent(btn, 'square', 'Diktat beenden');
+      btn.classList.add('on');
+      $('memo-status').textContent = 'Aufnahme läuft';
+      const started = Date.now();
+      window.clearInterval(memoTimer);
+      memoTimer = window.setInterval(() => {
+        const ms = Date.now() - started;
+        $('memo-timer').textContent = `${formatDuration(ms)} / 05:00`;
+        if (ms >= MAX_MEMO_MS) void toggleMemo();
+      }, 250);
     } catch (e) {
-      message('error', `Die Aufnahme konnte nicht gestartet werden: ${errorMessage(e)}`);
-      return;
+      message('error', `Mikrofon-Zugriff fehlgeschlagen: ${errorMessage(e)}`);
     }
-    clearMessage();
-    show('none');
-    btn.textContent = 'Diktat beenden';
-    btn.classList.add('on');
-    memoTimer = window.setInterval(() => {
-      $('memo-status').textContent =
-        `AUFNAHME LÄUFT · ${formatDuration(memo.durationMs)} / ${formatDuration(MAX_MEMO_MS)}`;
-    }, 250);
-    return;
+  } else {
+    window.clearInterval(memoTimer);
+    btn.textContent = 'Verarbeite Aufnahme…';
+    btn.disabled = true;
+    message('info', 'Transkribiere und extrahiere Bestelldaten…');
+    try {
+      const pcm = await memo.stop();
+      if (pcm.length === 0) {
+        message('info', 'Aufnahme war leer');
+      } else {
+        openOrder(await vd.orderFromAudio(pcm));
+        clearMessage();
+      }
+    } catch (e) {
+      message('error', `Verarbeitung fehlgeschlagen: ${errorMessage(e)}`);
+    } finally {
+      btn.disabled = false;
+      setButtonContent(btn, 'mic', 'Diktat starten');
+      btn.classList.remove('on');
+      $('memo-status').textContent = 'Bereit zur Aufnahme';
+      $('meter-memo-fill').style.transform = 'scaleX(0)';
+      $('memo-timer').textContent = '00:00 / 05:00';
+    }
   }
-  clearInterval(memoTimer);
-  btn.textContent = 'Diktat starten';
-  btn.classList.remove('on');
-  btn.disabled = true;
-  $('memo-status').textContent = 'Transkribiere und extrahiere Bestelldaten…';
-  try {
-    const pcm = await memo.stop();
-    if (pcm.length < 16000) throw new Error('Aufnahme zu kurz.');
-    openOrder(await vd.orderFromAudio(pcm));
-  } catch (e) {
-    message('error', `Aufnahme gestoppt, aber Verarbeitung fehlgeschlagen: ${errorMessage(e)}`);
-  } finally {
-    btn.disabled = false;
-    $('memo-status').textContent = 'Bereit zur Aufnahme';
-  }
 }
 
-// ---------- Artikel-Autocomplete und -Suche (lokaler Katalog) ----------
-function productRow(p: CatalogProduct, onPick: () => void): HTMLElement {
-  const row = button('', onPick, 'suggestion');
-  row.append(
-    el('span', p.name, 'title'),
-    el('span', `${p.number} · ${p.priceGross.toFixed(2)} €`, 'muted'),
-  );
-  return row;
-}
-
-function applyProduct(p: CatalogProduct): void {
-  input('productName').value = p.name;
-  input('productNumber').value = p.number;
-  $('product-suggestions').classList.add('hidden');
-  $('product-search').classList.add('hidden');
-}
-
-async function suggest(text: string): Promise<void> {
+async function suggest(q: string): Promise<void> {
   const box = $('product-suggestions');
-  if (!CATALOG_SHOPS.includes(target) || text.trim().length < 2) {
+  if (!CATALOG_SHOPS.includes(target) || q.length < 2) {
     box.classList.add('hidden');
     return;
   }
-  const results = await vd.searchCatalog(target as CatalogShop, text, 8);
-  box.replaceChildren(...results.map((p) => productRow(p, () => applyProduct(p))));
-  box.classList.toggle('hidden', results.length === 0);
+  try {
+    const items = await vd.searchCatalog(target as CatalogShop, q, 10);
+    if (items.length === 0) {
+      box.classList.add('hidden');
+      return;
+    }
+    box.replaceChildren(
+      ...items.map((prod) => {
+        const row = el('div', undefined, 'suggestion-item');
+        row.append(
+          el('div', prod.name, 'title'),
+          el('div', `${prod.number} · ${formatEuro(prod.priceGross)}`, 'muted'),
+        );
+        row.addEventListener('click', () => {
+          input('productName').value = prod.name;
+          input('productNumber').value = prod.number;
+          box.classList.add('hidden');
+        });
+        return row;
+      }),
+    );
+    box.classList.remove('hidden');
+  } catch {
+    box.classList.add('hidden');
+  }
 }
 
 async function runProductSearch(): Promise<void> {
-  const results = await vd.searchCatalog(
-    target as CatalogShop,
-    $<HTMLInputElement>('product-search-query').value,
-    20,
-  );
+  const q = $<HTMLInputElement>('product-search-query').value.trim();
   const list = $('product-search-results');
-  list.replaceChildren(
-    ...(results.length
-      ? results.map((p) => productRow(p, () => applyProduct(p)))
-      : [
-          el(
-            'div',
-            'Keine Treffer. (Artikel vorher in den Einstellungen synchronisieren.)',
-            'muted',
-          ),
-        ]),
-  );
-}
-
-// ---------- Vorschau ----------
-function section(title: string, ...children: (HTMLElement | string)[]): HTMLElement {
-  const box = el('div', undefined, 'preview-section');
-  box.append(
-    el('div', title, 'preview-title'),
-    ...children.map((c) => (typeof c === 'string' ? el('div', c) : c)),
-  );
-  return box;
-}
-
-function nameWithBadge(name: string, isNew: boolean): HTMLElement {
-  const row = el('div', name || 'Unbekannt', 'preview-strong');
-  if (isNew) row.append(el('span', 'NEU', 'badge'));
-  return row;
-}
-
-function finishSent(text: string): void {
-  show('editor');
-  message('success', text);
-}
-
-async function confirm(fields: ParsedFields, preview: PreviewData): Promise<void> {
-  show('none');
-  message(
-    'info',
-    preview.type === 'hubspot_preview' ? 'Übertrage an HubSpot…' : 'Bestellung wird angelegt…',
-  );
+  if (!CATALOG_SHOPS.includes(target) || q.length < 2) {
+    list.replaceChildren();
+    return;
+  }
   try {
-    // Felder bleiben erhalten, damit dieselben Daten an weitere Ziele gesendet werden können.
-    finishSent(await vd.confirmOrder(target, fields, preview, transcriptId));
-  } catch (e) {
-    show('editor');
-    message('error', `Fehler bei der Übertragung: ${errorMessage(e)}`);
+    const items = await vd.searchCatalog(target as CatalogShop, q, 20);
+    list.replaceChildren(
+      ...items.map((prod) => {
+        const row = el('div', undefined, 'suggestion-item');
+        row.append(
+          el('div', prod.name, 'title'),
+          el('div', `${prod.number} · ${formatEuro(prod.priceGross)}`, 'muted'),
+        );
+        row.addEventListener('click', () => {
+          input('productName').value = prod.name;
+          input('productNumber').value = prod.number;
+          $('product-search').classList.add('hidden');
+          $('product-suggestions').classList.add('hidden');
+        });
+        return row;
+      }),
+    );
+  } catch {
+    list.replaceChildren();
   }
 }
 
 function renderPreview(fields: ParsedFields, preview: PreviewData): void {
-  $('preview-title').textContent = PREVIEW_TITLE[preview.type];
-  const body: HTMLElement[] = [];
-  const actions: HTMLElement[] = [
-    button(
-      preview.type === 'shopware_preview' ||
-        preview.type === 'shopify_preview' ||
-        preview.type === 'tiktok_preview' ||
-        preview.type === 'hubspot_preview'
-        ? 'Abbrechen'
-        : 'Schließen',
-      () => show('editor'),
-    ),
-  ];
+  $('preview-title').textContent = `Vorschau · ${TARGET_LABELS[target]}`;
+  const body = $('preview-body');
+  const actions = $('preview-actions');
+  body.replaceChildren();
+  actions.replaceChildren();
+
+  const markLocalSent = async (t: TargetSystem, info: string) => {
+    if (!transcriptId) return;
+    await vd.markOrderSent(transcriptId, t, info);
+    await renderOrdersList();
+  };
 
   if (preview.type === 'hubspot_preview') {
-    const hp = preview as HubspotPreview;
-    body.push(
-      section('KONTAKT', nameWithBadge(hp.contact.name, hp.contact.isNew), hp.contact.email),
-      section(
-        'DEAL',
-        el('div', hp.dealName, 'preview-strong'),
-        hp.amount != null ? `Betrag: ${hp.amount.toFixed(2)} €` : 'Betrag: –',
-      ),
+    const c = preview.contact;
+    const contactInfo = [
+      c.name,
+      c.email,
+      c.isNew ? 'Neuer Kontakt' : `Bestehender Kontakt (${c.id})`,
+    ].join(' · ');
+    body.append(
+      el('h3', 'Kontakt'),
+      el('p', contactInfo),
+      el('h3', 'Deal'),
+      el('p', `${preview.dealName} (${preview.amount !== null ? formatEuro(preview.amount) : 'Kein Betrag'})`),
     );
-    actions.push(button('Übertragen', () => void confirm(fields, preview), 'primary'));
-  } else if (
-    preview.type === 'csv' ||
-    preview.type === 'email' ||
-    preview.type === 'google_sheets'
-  ) {
-    const tp = preview as TextPreview;
-    const label =
-      tp.type === 'csv'
-        ? 'CSV INHALT'
-        : tp.type === 'email'
-          ? 'E-MAIL TEXT'
-          : 'SPREADSHEET-ZEILE (TAB-GETRENNT)';
-    body.push(section(label, el('pre', tp.data, 'preview-pre')));
-    actions.push(
-      button('Kopieren', async () => {
-        await vd.copyText(tp.data);
-        message('success', 'Die Daten wurden in die Zwischenablage kopiert.');
-      }),
+    const confirm = button(
+      'In HubSpot anlegen',
+      async () => {
+        confirm.disabled = true;
+        try {
+          const res = await vd.confirmOrder(target, fields, preview, transcriptId);
+          message('success', res);
+          show('editor');
+          if (transcriptId) {
+            await vd.markOrderSent(transcriptId, target, res);
+            transcriptId = null;
+          }
+          await renderOrdersList();
+        } catch (e) {
+          message('error', errorMessage(e));
+        } finally {
+          confirm.disabled = false;
+        }
+      },
+      'primary',
     );
-    if (tp.type === 'email') {
-      actions.push(
-        button(
-          'Mail-App öffnen',
-          async () => {
-            const url = `mailto:?subject=${encodeURIComponent('Voicememo Bestellung')}&body=${encodeURIComponent(tp.data)}`;
-            try {
-              await vd.openExternal(url);
-              if (transcriptId)
-                await vd.markOrderSent(transcriptId, 'email', 'E-Mail-Entwurf geöffnet');
-              finishSent('E-Mail-Entwurf geöffnet.');
-            } catch (e) {
-              message('error', `E-Mail-App konnte nicht geöffnet werden: ${errorMessage(e)}`);
-            }
-          },
-          'primary',
-        ),
-      );
-    }
-    if (tp.type === 'csv') {
-      actions.push(
-        button(
-          'Speichern…',
-          async () => {
-            if (await vd.saveCsv(tp.data)) message('success', 'CSV-Datei gespeichert.');
-          },
-          'primary',
-        ),
-      );
-    }
-    if (tp.type === 'google_sheets') {
-      if (tp.sheetUrl) {
-        actions.push(
-          button('Sheet öffnen', async () => {
-            await vd.copyText(tp.data);
-            await vd.openExternal(tp.sheetUrl ?? '');
-            message(
-              'info',
-              'Zeile kopiert: im Sheet eine Zelle auswählen und einfügen – die Werte verteilen sich auf die Spalten.',
-            );
-          }),
-        );
-      }
-      actions.push(
-        button(
-          'In Sheet eintragen',
-          async () => {
-            show('none');
-            message('info', 'Trage Zeile in Google Sheets ein…');
-            try {
-              finishSent(await vd.pushOrderToSheets(fields, transcriptId));
-            } catch (e) {
-              show('editor');
-              message('error', `Fehler bei der Übertragung: ${errorMessage(e)}`);
-            }
-          },
-          'primary',
-        ),
-      );
+    actions.append(confirm);
+  } else if (preview.type === 'csv') {
+    body.append(el('h3', 'CSV-Inhalt'), el('pre', preview.data, 'preview-pre'));
+    const save = button(
+      'CSV-Datei speichern',
+      async () => {
+        try {
+          if (await vd.saveCsv(preview.data)) {
+            await markLocalSent('csv', 'CSV gespeichert');
+            message('success', 'CSV-Datei gespeichert');
+          }
+        } catch (e) {
+          message('error', errorMessage(e));
+        }
+      },
+      'primary',
+    );
+    const copy = button('In die Zwischenablage', async () => {
+      await vd.copyText(preview.data);
+      await markLocalSent('csv', 'CSV kopiert');
+      message('success', 'CSV in die Zwischenablage kopiert');
+    });
+    actions.append(save, copy);
+  } else if (preview.type === 'email') {
+    body.append(el('h3', 'E-Mail-Text'), el('pre', preview.data, 'preview-pre'));
+    const openMail = button(
+      'Im E-Mail-Programm öffnen',
+      async () => {
+        const subject = `Bestellung: ${fields.productName || fields.customerName || 'Neu'}`;
+        const mailto = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(preview.data)}`;
+        await vd.openExternal(mailto);
+        await markLocalSent('email', 'E-Mail-Entwurf geöffnet');
+        message('success', 'E-Mail-Entwurf im Mail-Programm geöffnet');
+      },
+      'primary',
+    );
+    setButtonContent(openMail, 'mail', 'Im E-Mail-Programm öffnen');
+
+    const copy = button('Text kopieren', async () => {
+      await vd.copyText(preview.data);
+      await markLocalSent('email', 'E-Mail-Text kopiert');
+      message('success', 'E-Mail-Text kopiert');
+    });
+    actions.append(openMail, copy);
+  } else if (preview.type === 'google_sheets') {
+    body.append(el('h3', 'Tabellenzeile (Tab-getrennt)'), el('pre', preview.data, 'preview-pre'));
+    const push = button(
+      'In Google Sheets eintragen',
+      async () => {
+        push.disabled = true;
+        try {
+          const res = await vd.pushOrderToSheets(fields, transcriptId);
+          message('success', res);
+          show('editor');
+          if (transcriptId) {
+            await vd.markOrderSent(transcriptId, target, res);
+            transcriptId = null;
+          }
+          await renderOrdersList();
+        } catch (e) {
+          message('error', errorMessage(e));
+        } finally {
+          push.disabled = false;
+        }
+      },
+      'primary',
+    );
+    const copy = button('Zeile kopieren', async () => {
+      await vd.copyText(preview.data);
+      await markLocalSent('google_sheets', 'Tabellenzeile kopiert');
+      message('success', 'Tabellenzeile in die Zwischenablage kopiert');
+    });
+    actions.append(push, copy);
+    if (preview.sheetUrl) {
+      actions.append(button('Tabelle öffnen', () => void vd.openExternal(preview.sheetUrl!)));
     }
   } else {
-    const sp = preview as ShopPreview;
-    const c = sp.customer;
-    body.push(
-      section(
-        'KUNDE & ANSCHRIFT',
-        nameWithBadge(c.name, c.isNew),
-        c.email,
-        ...(c.street || c.city ? [`${c.street}, ${c.zip} ${c.city}`] : []),
-      ),
-      section(
-        'LIEFERANSCHRIFT',
-        ...(sp.delivery.differs
-          ? [
-              el('div', sp.delivery.name || c.name, 'preview-strong'),
-              `${sp.delivery.street}, ${sp.delivery.zip} ${sp.delivery.city}`,
-            ]
-          : ['Wie Rechnungsanschrift']),
-      ),
-      section(
-        'PRODUKT (Warenkorb)',
-        el('div', `${sp.product.quantity} × ${sp.product.name}`, 'preview-strong'),
-        `Art.-Nr. ${sp.product.number || '–'}${sp.product.priceGross != null ? ` · ${sp.product.priceGross.toFixed(2)} €` : ''}`,
-        ...(sp.product.found
-          ? []
-          : [el('div', 'Produkt nicht im Shop gefunden – Artikelnummer prüfen.', 'error')]),
-      ),
+    // ShopPreview
+    const shopPreview = preview as ShopPreview;
+    const c = shopPreview.customer;
+    const custBadge = c.isNew ? el('span', 'Neu', 'badge') : null;
+    const custInfo = [c.name, c.email, c.street, `${c.zip} ${c.city}`].filter(Boolean).join(', ');
+    const custDiv = el('div');
+    custDiv.append(el('strong', 'Kunde & Anschrift: '), custInfo);
+    if (custBadge) custDiv.append(' ', custBadge);
+
+    body.append(el('h3', 'Kunde & Anschrift'), custDiv);
+
+    if (shopPreview.delivery.differs) {
+      const d = shopPreview.delivery;
+      const delInfo = [d.name, d.street, `${d.zip} ${d.city}`].filter(Boolean).join(', ');
+      body.append(el('h3', 'Lieferanschrift'), el('p', delInfo));
+    }
+
+    const p = shopPreview.product;
+    const prodDiv = el('div');
+    prodDiv.append(el('strong', `${p.quantity} × `), p.name, ` (${p.number})`);
+    if (p.found) prodDiv.append(' ', el('span', 'Gefunden', 'badge sent'));
+    else prodDiv.append(' ', el('span', 'Nicht gefunden', 'badge danger'));
+    body.append(el('h3', 'Produkt'), prodDiv);
+
+    if (p.priceGross !== undefined) {
+      body.append(
+        el(
+          'p',
+          `Einzelpreis: ${formatEuro(p.priceGross)} · Gesamt: ${formatEuro(p.priceGross * Math.max(1, p.quantity || 1))}`,
+          'mono-meta',
+        ),
+      );
+    }
+    if (!p.found) {
+      body.append(
+        el(
+          'p',
+          'Artikel wurde im Shop nicht gefunden – bitte Artikelnummer oder Bezeichnung prüfen.',
+          'muted',
+        ),
+      );
+    }
+    if (target === 'tiktok_shop') {
+      body.append(
+        el(
+          'p',
+          'Hinweis: Die TikTok Shop Open API unterstützt Katalog-Sync und Produktsuche, erlaubt aber kein manuelles Anlegen von Bestellungen per API. Bitte für den Export CSV, Google Sheets oder E-Mail wählen.',
+          'muted',
+        ),
+      );
+    }
+
+    const send = button(
+      `An ${TARGET_LABELS[target]} senden`,
+      async () => {
+        send.disabled = true;
+        try {
+          const res = await vd.confirmOrder(target, fields, preview, transcriptId);
+          message('success', res);
+          show('editor');
+          if (transcriptId) {
+            await vd.markOrderSent(transcriptId, target, res);
+            transcriptId = null;
+          }
+          await renderOrdersList();
+        } catch (e) {
+          message('error', errorMessage(e));
+        } finally {
+          send.disabled = false;
+        }
+      },
+      'primary',
     );
-    const order = button('Bestellen', () => void confirm(fields, preview), 'primary');
-    order.disabled = !sp.product.found;
-    actions.push(order);
+    send.disabled = !p.found || target === 'tiktok_shop';
+    actions.append(send);
   }
 
-  $('preview-body').replaceChildren(...body);
-  $('preview-actions').replaceChildren(...actions);
+  actions.append(button('Zurück', () => show('editor')));
   show('preview');
 }
 
@@ -407,36 +478,29 @@ async function processFields(): Promise<void> {
     clearMessage();
     renderPreview(fields, preview);
   } catch (e) {
-    message('error', `Vorschau nicht möglich:\n${errorMessage(e)}`);
+    message('error', `Vorschau fehlgeschlagen:\n${errorMessage(e)}`);
   }
 }
 
-// ---------- Transkripte ----------
 export async function renderOrdersList(): Promise<void> {
   const items = await vd.listOrders();
   const list = $('orders-list');
   $('orders-delete-all').classList.toggle('hidden', items.length === 0);
+  $('orders-export-csv').classList.toggle('hidden', items.length === 0);
   if (items.length === 0) {
-    list.replaceChildren(
-      el(
-        'p',
-        'Noch keine Transkripte. Diktiere unter „Bestellung“ deine erste Bestellung.',
-        'muted',
-      ),
-    );
+    list.replaceChildren(el('p', 'Noch keine Transkripte', 'muted'));
     return;
   }
   list.replaceChildren(
     ...items.map((t) => {
       const card = el('div', undefined, 'card');
       const head = el('div', undefined, 'card-head');
+      const sentLabel = t.sentTarget ? TARGET_LABELS[t.sentTarget] : undefined;
       head.append(
         el('div', t.fields.customerName || 'Unbekannter Kunde', 'title'),
         el(
           'span',
-          t.status === 'sent'
-            ? `✓ ${t.sentTarget ? TARGET_LABELS[t.sentTarget] : 'Gesendet'}`
-            : 'ENTWURF',
+          t.status === 'sent' ? (sentLabel ? `Gesendet · ${sentLabel}` : 'Gesendet') : 'Entwurf',
           t.status === 'sent' ? 'badge sent' : 'badge',
         ),
       );
@@ -457,11 +521,19 @@ export async function renderOrdersList(): Promise<void> {
           if (transcriptId === t.id) transcriptId = null;
           await renderOrdersList();
         },
-        'link danger',
+        'link-btn danger',
       );
       del.addEventListener('click', (e) => e.stopPropagation());
       card.append(del);
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
       card.addEventListener('click', () => openOrder(t));
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openOrder(t);
+        }
+      });
       return card;
     }),
   );
@@ -470,6 +542,34 @@ export async function renderOrdersList(): Promise<void> {
 export function initOrders(showView: (view: View) => void): void {
   navigate = showView;
   renderTargets();
+  setButtonContent($<HTMLButtonElement>('memo-toggle'), 'mic', 'Diktat starten');
+  setButtonContent($<HTMLButtonElement>('order-scan'), 'scan', 'E-Mail scannen');
+  setButtonContent($<HTMLButtonElement>('order-paste'), 'file-input', 'Text einfügen');
+  setButtonContent($<HTMLButtonElement>('orders-export-csv'), 'download', 'CSV exportieren');
+
+  $('orders-export-csv').addEventListener('click', async () => {
+    try {
+      const items = await vd.listOrders();
+      if (!items.length) return;
+      const name = `voicedata_transkripte_${new Date().toISOString().slice(0, 10)}.csv`;
+      if (await vd.saveTextFile(name, buildOrdersListCsv(items))) {
+        showBanner('Transkripte als CSV exportiert', 'success');
+      }
+    } catch (e) {
+      showBanner(errorMessage(e), 'error');
+    }
+  });
+
+  $('order-scan').addEventListener('click', async () => {
+    const text = await scanDialog();
+    if (text !== null) await importOrders([text]);
+  });
+  $('order-paste').addEventListener('click', async () => {
+    const text = await textDialog('Text einfügen', 'Bestelldaten auslesen');
+    if (text !== null) await importOrders([text]);
+  });
+  void enableImportDrop($('view-order'), (imports) => void importOrders(imports.map((imp) => imp.text)));
+
   $('memo-toggle').addEventListener('click', () => void toggleMemo());
   $('order-preview-btn').addEventListener('click', () => void processFields());
   $('order-close').addEventListener('click', () => {

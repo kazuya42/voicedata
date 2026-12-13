@@ -1,16 +1,19 @@
 {
   "name": "voicedata-desktop",
   "productName": "VoiceData Desktop",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "VoiceData Desktop – Meeting-Aufnahme mit Live-Transkription",
   "private": true,
   "main": "dist/main.js",
   "scripts": {
     "build": "node build.mjs",
-    "start": "npm run build && electron .",
+    "start": "npm run calendar && npm run ocr && npm run file-promise && npm run build && electron .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "vendor": "[ -x vendor/whisper-cli ] || scripts/build-whisper.sh",
+    "vendor": "([ -x vendor/whisper-cli ] || scripts/build-whisper.sh) && npm run calendar && npm run ocr && npm run file-promise",
+    "calendar": "[ -x vendor/vd-calendar ] || scripts/build-calendar.sh",
+    "ocr": "[ -x vendor/vd-ocr ] || scripts/build-ocr.sh",
+    "file-promise": "[ -f vendor/vd-file-promise.node ] || scripts/build-file-promise.sh",
     "pack:mac": "npm run vendor && npm run build && electron-builder --mac dir --arm64",
     "dist:mac": "npm run vendor && npm run build && APPLE_KEYCHAIN_PROFILE=${APPLE_KEYCHAIN_PROFILE:-voicedata-notary} electron-builder --mac dmg zip --arm64 && scripts/notarize-dmg.sh"
   },
@@ -19,6 +22,7 @@
     "electron": "^45.0.0",
     "electron-builder": "^26.0.12",
     "esbuild": "^0.28.2",
+    "postal-mime": "^4.2.1",
     "typescript": "~5.9.2",
     "vitest": "^5.0.5"
   },
@@ -36,6 +40,18 @@
       {
         "from": "vendor/whisper-cli",
         "to": "whisper-cli"
+      },
+      {
+        "from": "vendor/vd-ocr",
+        "to": "vd-ocr"
+      },
+      {
+        "from": "vendor/vd-file-promise.node",
+        "to": "vd-file-promise.node"
+      },
+      {
+        "from": "vendor/vd-calendar",
+        "to": "vd-calendar"
       }
     ],
     "mac": {
@@ -45,7 +61,11 @@
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "VoiceData nimmt dein Mikrofon in Meetings auf, um sie zu transkribieren.",
-        "NSAudioCaptureUsageDescription": "VoiceData nimmt den Systemton (Meeting-Teilnehmer) auf, um ihn zu transkribieren."
+        "NSAudioCaptureUsageDescription": "VoiceData nimmt den Systemton (Meeting-Teilnehmer) auf, um ihn zu transkribieren.",
+        "NSAppleEventsUsageDescription": "VoiceData liest beim direkten Hereinziehen aus Outlook die markierte E-Mail aus, falls Outlook keine Datei übergibt.",
+        "NSCalendarsFullAccessUsageDescription": "VoiceData trägt aus Meetings extrahierte Termine auf Wunsch direkt in deinen Apple Kalender ein.",
+        "NSCalendarsWriteOnlyAccessUsageDescription": "VoiceData trägt aus Meetings extrahierte Termine auf Wunsch direkt in deinen Apple Kalender ein.",
+        "NSCalendarsUsageDescription": "VoiceData trägt aus Meetings extrahierte Termine auf Wunsch direkt in deinen Apple Kalender ein."
       }
     }
   }
