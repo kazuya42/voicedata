@@ -44,6 +44,13 @@ export function errorMessage(e: unknown): string {
 export type BannerKind = 'info' | 'success' | 'error' | 'progress';
 export type BannerAction = { label: string; onClick: () => void };
 
+export type SetupTarget = 'whisper' | 'ollama' | 'ai';
+
+let setupHandler: ((target: SetupTarget) => void) | null = null;
+export function setBannerSetupHandler(fn: (target: SetupTarget) => void): void {
+  setupHandler = fn;
+}
+
 let bannerTimer: number | undefined;
 export function showBanner(
   message: string,
@@ -66,6 +73,30 @@ export function showBanner(
       action = {
         label: 'Systemeinstellungen öffnen',
         onClick: () => void vd.openPrivacySettings('calendar'),
+      };
+    } else if (setupHandler && /Whisper-Modell .* nicht heruntergeladen/i.test(message)) {
+      const go = setupHandler;
+      action = {
+        label: 'Modell jetzt laden',
+        onClick: () => go('whisper'),
+      };
+    } else if (
+      setupHandler &&
+      /Ollama.*(nicht erreichbar|kein Modell)|ECONNREFUSED.*11434|fetch failed/i.test(message)
+    ) {
+      const go = setupHandler;
+      action = {
+        label: 'Ollama einrichten',
+        onClick: () => go('ollama'),
+      };
+    } else if (
+      setupHandler &&
+      /(OpenAI|OpenRouter|API)-?Key fehlt|Kein KI-Key/i.test(message)
+    ) {
+      const go = setupHandler;
+      action = {
+        label: 'KI einrichten',
+        onClick: () => go('ai'),
       };
     }
   }

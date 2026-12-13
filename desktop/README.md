@@ -62,13 +62,13 @@ VoiceData Desktop wurde speziell für macOS (Apple Silicon, ab macOS 14.2) entwi
 - **Export:** CSV-Einzel- und Sammelexport sowie E-Mail-Versand.
 
 ### Lokale Spracherkennung (Whisper) & Lokale KI (Ollama)
-- **Whisper (`whisper.cpp` mit Apple Metal):** Direkt mitgeliefertes `whisper-cli` ohne externe Installation. Unterstützte lokale Modelle mit In-App-Download:
+- **Whisper (`[whisper.cpp](https://github.com/ggml-org/whisper.cpp)` mit Apple Metal):** Direkt mitgeliefertes `whisper-cli` ohne externe Installation. Unterstützte lokale Modelle mit In-App-Download (sowie automatischer Setup-Assistent in *Einstellungen*, falls noch kein Modell konfiguriert ist):
   - `base` (148 MB – besonders schnell)
   - `small` (488 MB – Standard-Empfehlung)
   - `large-v3-turbo-q5_0` (574 MB – höchste Genauigkeit für Meetings & Fachbegriffe)
   - Optional umschaltbar auf die **OpenAI Audio API**.
-- **Ollama (100 % lokal & kostenlos auf `http://localhost:11434`):** Für Zusammenfassungen, Aufgaben-, Termin- und Bestelldaten-Extraktion ohne Cloud und ohne API-Key.
-  - **Empfohlenes Modell für 16-GB-Macs:** Läuft auf einem Apple-Silicon-Mac mit **16 GB RAM** flüssig gemeinsam mit lokalem Whisper unter Verwendung von **`qwen2.5-coder:7b`** (`ollama pull qwen2.5-coder:7b`).
+- **Ollama ([Ollama für macOS](https://ollama.com/download/mac) auf `http://localhost:11434`):** Für Zusammenfassungen, Aufgaben-, Termin- und Bestelldaten-Extraktion ohne Cloud und ohne API-Key. Zeigt direkte In-App-Setup-Hinweise unter *Einstellungen*.
+  - **Empfohlenes Modell für 16-GB-Macs:** Läuft auf einem Apple-Silicon-Mac mit **16 GB RAM** flüssig gemeinsam mit lokalem Whisper unter Verwendung von **[`qwen2.5-coder:7b`](https://ollama.com/library/qwen2.5-coder:7b)** (`ollama pull qwen2.5-coder:7b`).
   - Alternativ werden **OpenAI** und **OpenRouter** unterstützt.
 
 ### Oberfläche, Navigation & Datenschutz

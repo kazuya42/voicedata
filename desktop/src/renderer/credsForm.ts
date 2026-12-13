@@ -1,6 +1,6 @@
 // Einstellungen: KI-Anbieter (OpenAI/OpenRouter/Ollama) und Zugangsdaten aller Integrationen
 // der Mobil-App (Shopware, Shopify, TikTok Shop, HubSpot, Google Sheets) inkl. Tests und Artikel-Sync.
-import { icon } from './icons';
+import { icon, setButtonContent } from './icons';
 import { DEFAULT_LLM_MODEL, DEFAULT_OLLAMA_URL } from '../../../src/lib/llm';
 import type { LlmProvider } from '../../../src/lib/llm';
 import type { CatalogShop } from '../../../src/lib/types';
@@ -109,6 +109,8 @@ const SECTIONS: SectionDef[] = [
 const inputs = new Map<DesktopCredKey, HTMLInputElement | HTMLTextAreaElement>();
 const syncCounts = new Map<CatalogShop, number>();
 const metaUpdaters = new Map<string, () => void>();
+let ollamaReachable: boolean | null = null;
+let ollamaModelCount = 0;
 
 // Zugangsdaten erst speichern, dann mit den gespeicherten Werten arbeiten (wie in der Mobil-App).
 async function withSavedCreds(btn: HTMLButtonElement, fn: () => Promise<void>): Promise<void> {
@@ -225,7 +227,10 @@ export function initCredsForm(): void {
   }
 
   for (const r of document.querySelectorAll<HTMLInputElement>('input[name="engine"]')) {
-    r.addEventListener('change', () => renderAiFields());
+    r.addEventListener('change', () => {
+      renderAiFields();
+      renderAiSetupHint();
+    });
   }
 
   // Modellnamen sind anbieterspezifisch → beim Wechsel leeren (dann gilt der Standard).
@@ -234,6 +239,9 @@ export function initCredsForm(): void {
     renderAiFields();
   });
   $('ollama-load-models').addEventListener('click', () => void loadOllamaModels(true));
+  $('cred-openaiKey').addEventListener('input', renderAiSetupHint);
+  $('cred-openrouterKey').addEventListener('input', renderAiSetupHint);
+  $('ai-model').addEventListener('input', renderAiSetupHint);
   $('ai-test').addEventListener('click', async () => {
     const btn = $<HTMLButtonElement>('ai-test');
     btn.disabled = true;
@@ -280,11 +288,15 @@ function renderAiFields(): void {
   } else {
     void loadOllamaModels(false);
   }
+  renderAiSetupHint();
 }
 
 async function loadOllamaModels(announce: boolean): Promise<void> {
   try {
     const models = await vd.listOllamaModels($<HTMLInputElement>('ollama-url').value.trim());
+    ollamaReachable = true;
+    ollamaModelCount = models.length;
+    renderAiSetupHint();
     $('ai-model-options').replaceChildren(
       ...models.map((m) => Object.assign(el('option'), { value: m })),
     );
@@ -292,13 +304,134 @@ async function loadOllamaModels(announce: boolean): Promise<void> {
       showBanner(
         models.length
           ? `${models.length} Ollama-Modelle gefunden – im Feld „Modell“ auswählen`
-          : 'Ollama läuft, aber es ist kein Modell installiert (z. B. „ollama pull qwen3:8b“)',
+          : 'Ollama läuft, aber es ist kein Modell installiert (Empfehlung für 16 GB Mac: „ollama pull qwen2.5-coder:7b“)',
         models.length ? 'info' : 'error',
       );
     }
   } catch (e) {
+    ollamaReachable = false;
+    ollamaModelCount = 0;
+    renderAiSetupHint();
     if (announce) showBanner(errorMessage(e), 'error');
   }
+}
+
+function renderAiSetupHint(): void {
+  const box = $('ai-setup-hint');
+  const provider = $<HTMLSelectElement>('ai-provider').value as LlmProvider;
+  const engineOpenAi =
+    document.querySelector<HTMLInputElement>('input[name="engine"]:checked')?.value === 'openai';
+  const hasOpenAiKey = Boolean(inputs.get('openaiKey')?.value.trim());
+  const hasOpenRouterKey = Boolean(inputs.get('openrouterKey')?.value.trim());
+  const aiModel = $<HTMLInputElement>('ai-model').value.trim();
+
+  if (provider === 'ollama') {
+    if (!ollamaReachable || ollamaModelCount === 0 || !aiModel) {
+      box.classList.remove('hidden');
+      const titleText =
+        ollamaReachable === false
+          ? 'Ollama ist noch nicht gestartet oder nicht installiert'
+          : 'Lokale KI mit Ollama einrichten (100 % offline & kostenlos)';
+      const title = el('div', titleText, 'setup-hint-title');
+      const text = el(
+        'div',
+        'Auf einem Apple-Silicon-Mac mit 16 GB RAM läuft „qwen2.5-coder:7b“ flüssig parallel zum lokalen Whisper-Modell.',
+        'setup-hint-text',
+      );
+
+      const codeRow = el('div', undefined, 'setup-code-row');
+      const codeSpan = el('span', 'ollama pull qwen2.5-coder:7b');
+      const copyBtn = button(
+        'Befehl kopieren',
+        () => {
+          void vd.copyText('ollama pull qwen2.5-coder:7b');
+          $<HTMLInputElement>('ai-model').value = 'qwen2.5-coder:7b';
+          renderAiSetupHint();
+          showBanner(
+            'Befehl kopiert – im Terminal ausführen, danach „Modelle laden“ klicken',
+            'success',
+          );
+        },
+      );
+      setButtonContent(copyBtn, 'copy', 'Befehl kopieren');
+      codeRow.append(codeSpan, copyBtn);
+
+      const actionsRow = el('div', undefined, 'setup-hint-actions');
+      const dlBtn = button(
+        'Ollama für Mac herunterladen',
+        () => void vd.openExternal('https://ollama.com/download/mac'),
+        ollamaReachable === false ? 'primary' : '',
+      );
+      setButtonContent(dlBtn, 'download', 'Ollama für Mac herunterladen');
+
+      const viewBtn = button(
+        'Modell qwen2.5-coder:7b ansehen',
+        () => void vd.openExternal('https://ollama.com/library/qwen2.5-coder:7b'),
+      );
+      setButtonContent(viewBtn, 'external-link', 'Modell qwen2.5-coder:7b ansehen');
+
+      actionsRow.append(dlBtn, viewBtn);
+      box.replaceChildren(title, text, codeRow, actionsRow);
+      return;
+    }
+  } else if ((provider === 'openai' && !hasOpenAiKey) || (engineOpenAi && !hasOpenAiKey)) {
+    box.classList.remove('hidden');
+    const title = el('div', 'Noch kein OpenAI API-Key eingetragen', 'setup-hint-title');
+    const text = el(
+      'div',
+      'Trage einen OpenAI API-Key ein oder nutze kostenlos eine lokale KI über Ollama (z. B. qwen2.5-coder:7b auf einem 16-GB-Mac).',
+      'setup-hint-text',
+    );
+    const actionsRow = el('div', undefined, 'setup-hint-actions');
+    const keyBtn = button(
+      'OpenAI API-Key erstellen',
+      () => void vd.openExternal('https://platform.openai.com/api-keys'),
+      'primary',
+    );
+    setButtonContent(keyBtn, 'external-link', 'OpenAI API-Key erstellen');
+
+    const ollamaBtn = button('Kostenlos lokal mit Ollama nutzen', () => {
+      $<HTMLSelectElement>('ai-provider').value = 'ollama';
+      if (engineOpenAi) {
+        const localRadio = document.querySelector<HTMLInputElement>(
+          'input[name="engine"][value="local"]',
+        );
+        if (localRadio) localRadio.checked = true;
+      }
+      $<HTMLInputElement>('ai-model').value = 'qwen2.5-coder:7b';
+      renderAiFields();
+    });
+    actionsRow.append(keyBtn, ollamaBtn);
+    box.replaceChildren(title, text, actionsRow);
+    return;
+  } else if (provider === 'openrouter' && !hasOpenRouterKey) {
+    box.classList.remove('hidden');
+    const title = el('div', 'Noch kein OpenRouter API-Key eingetragen', 'setup-hint-title');
+    const text = el(
+      'div',
+      'Erstelle einen API-Key bei OpenRouter oder wechsle auf kostenloses lokales Ollama (z. B. qwen2.5-coder:7b ab 16 GB RAM).',
+      'setup-hint-text',
+    );
+    const actionsRow = el('div', undefined, 'setup-hint-actions');
+    const keyBtn = button(
+      'OpenRouter API-Key erstellen',
+      () => void vd.openExternal('https://openrouter.ai/keys'),
+      'primary',
+    );
+    setButtonContent(keyBtn, 'external-link', 'OpenRouter API-Key erstellen');
+
+    const ollamaBtn = button('Kostenlos lokal mit Ollama nutzen', () => {
+      $<HTMLSelectElement>('ai-provider').value = 'ollama';
+      $<HTMLInputElement>('ai-model').value = 'qwen2.5-coder:7b';
+      renderAiFields();
+    });
+    actionsRow.append(keyBtn, ollamaBtn);
+    box.replaceChildren(title, text, actionsRow);
+    return;
+  }
+
+  box.classList.add('hidden');
+  box.replaceChildren();
 }
 
 export async function loadCredsForm(settings: Settings): Promise<void> {

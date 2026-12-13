@@ -74,8 +74,8 @@ VoiceData nimmt Meetings, Sprachmemos, Diktate, E-Mails und Bildschirm-Ausschnit
 ### Lokale Spracherkennung (Whisper) & Lokale KI (Ollama auf 16-GB-Mac)
 VoiceData Desktop kann **komplett offline, kostenlos und ohne API-Key** betrieben werden – mit lokalem Whisper + Ollama verlässt kein einziges Wort den Mac:
 
-- **Lokales Whisper-Modell (`whisper.cpp` mit Apple-Metal-GPU-Beschleunigung)**:
-  Das native `whisper-cli` ist direkt in der App enthalten. Die Modelle lassen sich mit einem Klick in den Einstellungen herunterladen:
+- **Lokales Whisper-Modell (`[whisper.cpp](https://github.com/ggml-org/whisper.cpp)` mit Apple-Metal-GPU-Beschleunigung)**:
+  Das native `whisper-cli` ist direkt in der App enthalten. Die Modelle lassen sich mit einem Klick in den Einstellungen herunterladen (VoiceData Desktop zeigt hierbei auch direkte In-App-Download- & Setup-Links, falls noch kein Whisper-Modell konfiguriert ist):
 
   | Whisper-Modell | Download-Größe | Empfehlung |
   | :--- | :--- | :--- |
@@ -86,8 +86,8 @@ VoiceData Desktop kann **komplett offline, kostenlos und ohne API-Key** betriebe
   *(Alternativ kann in den Einstellungen jederzeit auf die **OpenAI Audio API** umgeschaltet werden.)*
 
 - **Lokale KI über Ollama (`http://localhost:11434`)**:
-  Für Meeting-Zusammenfassungen, Kernpunkte, To-dos, Terminextraktion und Bestelldaten-Erkennung lässt sich **Ollama** direkt als KI-Provider auswählen (*Modelle laden* liest alle lokal installierten Ollama-Modelle automatisch ein):
-  - **Praxis-Empfehlung für 16 GB RAM**: Läuft auf einem Apple-Silicon-Mac mit **16 GB Unified Memory** problemlos parallel zum lokalen Whisper-Modell mit **`qwen2.5-coder:7b`** (ca. 4,7 GB VRAM/RAM, zuverlässige strukturierte JSON-Ausgabe für Zusammenfassungen, Aufgaben, Termine und Bestellfelder):
+  Für Meeting-Zusammenfassungen, Kernpunkte, To-dos, Terminextraktion und Bestelldaten-Erkennung lässt sich **Ollama** ([Ollama für macOS herunterladen](https://ollama.com/download/mac)) direkt als KI-Provider auswählen (*Modelle laden* zeigt direkt in-app Setup-Hilfen und liest alle lokal installierten Ollama-Modelle automatisch ein):
+  - **Praxis-Empfehlung für 16 GB RAM**: Läuft auf einem Apple-Silicon-Mac mit **16 GB Unified Memory** problemlos parallel zum lokalen Whisper-Modell mit **[`qwen2.5-coder:7b`](https://ollama.com/library/qwen2.5-coder:7b)** (ca. 4,7 GB VRAM/RAM, zuverlässige strukturierte JSON-Ausgabe für Zusammenfassungen, Aufgaben, Termine und Bestellfelder):
     ```bash
     ollama pull qwen2.5-coder:7b
     ```

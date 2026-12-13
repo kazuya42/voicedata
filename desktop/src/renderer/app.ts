@@ -22,7 +22,7 @@ import { calendarIconTitle, openCalendarFromMeeting } from './calendarModal';
 import { CaptureController } from './capture';
 import { collectAiSettings, collectCreds, initCredsForm, loadCredsForm } from './credsForm';
 import type { View } from './dom';
-import { $, VIEWS, el, errorMessage, showBanner, vd } from './dom';
+import { $, VIEWS, button, el, errorMessage, setBannerSetupHandler, showBanner, vd } from './dom';
 import { icon, setButtonContent } from './icons';
 import { initOrders, openOrderFromText, renderOrdersList } from './orders';
 import { setImportNavigator } from './import';
@@ -37,6 +37,22 @@ import {
 } from './tasks';
 
 // ---------- Navigation & Bereichs-Sichtbarkeit ----------
+setBannerSetupHandler((target) => {
+  showView('settings');
+  window.setTimeout(() => {
+    if (target === 'whisper') {
+      $('model-download').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      $<HTMLButtonElement>('model-download').click();
+    } else if (target === 'ollama') {
+      $<HTMLSelectElement>('ai-provider').value = 'ollama';
+      $<HTMLSelectElement>('ai-provider').dispatchEvent(new Event('change'));
+      $('ai-setup-hint').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+      $('ai-provider').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, 80);
+});
+
 let currentView: View = 'live';
 let hiddenViews: ToggleableView[] = [];
 
@@ -789,6 +805,38 @@ async function renderModelState(): Promise<void> {
   $('model-state').textContent = status[model] ? 'heruntergeladen' : 'nicht heruntergeladen';
   btn.classList.toggle('hidden', status[model]);
   btn.disabled = downloading !== null;
+
+  const isLocal =
+    document.querySelector<HTMLInputElement>('input[name="engine"]:checked')?.value !== 'openai';
+  const whisperHintBox = $('whisper-setup-hint');
+  if (isLocal && !status[model] && downloading === null) {
+    whisperHintBox.classList.remove('hidden');
+    const title = el('div', 'Lokales Whisper-Modell noch nicht geladen', 'setup-hint-title');
+    const text = el(
+      'div',
+      'Die Whisper-Engine (whisper.cpp Metal) ist bereits in VoiceData eingebaut – lade einmalig das Sprachmodell herunter, um komplett offline zu transkribieren.',
+      'setup-hint-text',
+    );
+    const actionsRow = el('div', undefined, 'setup-hint-actions');
+    const primaryBtn = button(
+      'Whisper-Modell jetzt herunterladen',
+      () => $<HTMLButtonElement>('model-download').click(),
+      'primary',
+    );
+    setButtonContent(primaryBtn, 'download', 'Whisper-Modell jetzt herunterladen');
+
+    const infoBtn = button(
+      'whisper.cpp Info',
+      () => void vd.openExternal('https://github.com/ggml-org/whisper.cpp'),
+    );
+    setButtonContent(infoBtn, 'external-link', 'whisper.cpp Info');
+
+    actionsRow.append(primaryBtn, infoBtn);
+    whisperHintBox.replaceChildren(title, text, actionsRow);
+  } else {
+    whisperHintBox.classList.add('hidden');
+    whisperHintBox.replaceChildren();
+  }
 }
 
 async function loadSettingsForm(): Promise<void> {
@@ -824,6 +872,9 @@ for (const box of document.querySelectorAll<HTMLInputElement>('input[data-nav-vi
 }
 
 $('local-model').addEventListener('change', () => void renderModelState());
+for (const r of document.querySelectorAll<HTMLInputElement>('input[name="engine"]')) {
+  r.addEventListener('change', () => void renderModelState());
+}
 
 $('model-download').addEventListener('click', async () => {
   const model = $<HTMLSelectElement>('local-model').value as LocalModel;
@@ -943,6 +994,22 @@ async function init(): Promise<void> {
   settings = await vd.getSettings();
   applyTheme(settings.theme);
   applyNavVisibility(settings.hiddenViews ?? []);
+  if (settings.engine === 'local') {
+    const mStatus = await vd.modelStatus();
+    if (!mStatus[settings.localModel]) {
+      showBanner(
+        `Lokales Whisper-Modell „${settings.localModel}“ ist noch nicht heruntergeladen.`,
+        'info',
+        {
+          label: 'Jetzt in der App laden',
+          onClick: () => {
+            showView('settings');
+            window.setTimeout(() => $<HTMLButtonElement>('model-download').click(), 80);
+          },
+        },
+      );
+    }
+  }
   // Laufendes Meeting (z. B. nach Fenster-Neuladen) im Live-Bereich anzeigen.
   const open = (await vd.listSessions()).find((s) => s.endedAt === null);
   if (open) {
