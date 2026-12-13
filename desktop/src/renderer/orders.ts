@@ -14,7 +14,8 @@ import type {
   Transcript,
 } from '../../../src/lib/types';
 import type { View } from './dom';
-import { $, button, el, errorMessage, vd } from './dom';
+import { $, button, el, errorMessage, showBanner, vd } from './dom';
+import { enableImportDrop, scanDialog, textDialog } from './import';
 import { MAX_MEMO_MS, MemoRecorder } from './memo';
 
 const TARGETS: TargetSystem[] = [
@@ -492,4 +493,52 @@ export function initOrders(showView: (view: View) => void): void {
     transcriptId = null;
     await renderOrdersList();
   });
+  // Bestellung aus E-Mail: scannen, Text einfügen oder .eml/Bild/Text hierher ziehen.
+  const fromImport = async (text: string | null) => {
+    if (text === null) return;
+    if (!text.trim()) {
+      navigate('order');
+      message('error', 'Kein Text erkannt.');
+      return;
+    }
+    await openOrderFromText(text);
+  };
+  $('order-scan').addEventListener('click', async () => fromImport(await scanDialog()));
+  $('order-paste').addEventListener('click', async () =>
+    fromImport(await textDialog('Text einfügen', 'Bestelldaten auslesen')),
+  );
+  enableImportDrop($('view-order'), (imports) => importOrders(imports.map((imp) => imp.text)));
+}
+
+// Mehrere E-Mails auf einmal: je E-Mail eine Bestellung als Entwurf (nacheinander extrahiert),
+// danach die Liste „Transkripte“ zum Prüfen. Eine einzelne öffnet direkt den Editor.
+async function importOrders(texts: string[]): Promise<void> {
+  if (texts.length === 1) {
+    await openOrderFromText(texts[0]);
+    return;
+  }
+  navigate('order');
+  show('none');
+  const failed: string[] = [];
+  for (const [i, text] of texts.entries()) {
+    message('info', `Extrahiere Bestelldaten ${i + 1} von ${texts.length}…`);
+    try {
+      await vd.orderFromText(text);
+    } catch (e) {
+      failed.push(`E-Mail ${i + 1}: ${errorMessage(e)}`);
+    }
+  }
+  clearMessage();
+  const created = texts.length - failed.length;
+  navigate('orders');
+  showBanner(
+    [
+      created &&
+        `${created} Bestellung${created === 1 ? '' : 'en'} als Entwurf angelegt – zum Prüfen anklicken.`,
+      ...failed,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    failed.length ? 'error' : 'info',
+  );
 }

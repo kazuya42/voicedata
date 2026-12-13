@@ -41,13 +41,23 @@ export function errorMessage(e: unknown): string {
 }
 
 let bannerTimer: number | undefined;
-export function showBanner(message: string): void {
+// 'error' (Standard) und 'info' verschwinden nach 15 s; 'progress' bleibt stehen, bis der
+// Aufrufer hideBanner() oder eine neue Meldung zeigt (z. B. „KI sucht Aufgaben…“).
+export function showBanner(message: string, kind: 'error' | 'info' | 'progress' = 'error'): void {
   const banner = $('banner');
   banner.textContent = message;
+  banner.classList.toggle('info', kind !== 'error');
   banner.classList.remove('hidden');
   clearTimeout(bannerTimer);
-  bannerTimer = window.setTimeout(() => banner.classList.add('hidden'), 15_000);
+  if (kind !== 'progress') {
+    bannerTimer = window.setTimeout(() => banner.classList.add('hidden'), 15_000);
+  }
 }
 
-export type View = 'live' | 'meetings' | 'order' | 'orders' | 'settings';
-export const VIEWS: View[] = ['live', 'meetings', 'order', 'orders', 'settings'];
+export function hideBanner(): void {
+  clearTimeout(bannerTimer);
+  $('banner').classList.add('hidden');
+}
+
+export type View = 'live' | 'meetings' | 'tasks' | 'notes' | 'order' | 'orders' | 'settings';
+export const VIEWS: View[] = ['live', 'meetings', 'tasks', 'notes', 'order', 'orders', 'settings'];

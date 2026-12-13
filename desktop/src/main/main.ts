@@ -10,6 +10,7 @@ import {
   clipboard,
   desktopCapturer,
   dialog,
+  globalShortcut,
   ipcMain,
   nativeImage,
   session,
@@ -34,6 +35,8 @@ import type {
   LocalModel,
   Session,
   SettingsPatch,
+  TaskSource,
+  TaskStatus,
 } from '../shared/types';
 import { IPC } from '../shared/types';
 import { initCatalog } from './catalogStore';
@@ -49,10 +52,14 @@ import {
   testIntegration,
 } from './integrations';
 import { downloadModel, modelStatus } from './models';
+import { NoteStore } from './notes';
 import { OrderStore } from './orders';
 import { TranscriptionQueue } from './queue';
+import { captureRegion, ocrImage } from './scan';
 import { SessionStore, toMarkdown } from './sessions';
 import { getLlmConfig, getSettings, saveSettings } from './settings';
+import { extractTasks } from './taskExtract';
+import { TaskStore } from './tasks';
 import { buildPayload, sendWebhook, validateWebhookUrl } from './webhook';
 
 let win: BrowserWindow | null = null;
@@ -62,16 +69,28 @@ let store: SessionStore;
 let queue: TranscriptionQueue;
 let finalizer: MeetingFinalizer;
 let orders: OrderStore;
+let tasks: TaskStore;
+let notes: NoteStore;
 let closeTimer: NodeJS.Timeout | undefined;
 
 const send = (channel: string, payload: unknown) => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 };
 
+// Globales Tastenkürzel zum Hervorholen bzw. Verstecken des Fensters (⌃⌥V).
+const TOGGLE_SHORTCUT = 'Control+Alt+V';
+
 function showWindow(): void {
   if (!win) return;
   win.show();
+  // Auch aus dem Hintergrund (anderes Programm aktiv) nach vorne holen.
+  app.focus({ steal: true });
   win.focus();
+}
+
+function toggleWindow(): void {
+  if (win?.isVisible() && win.isFocused()) win.hide();
+  else showWindow();
 }
 
 function createWindow(show = true): BrowserWindow {
@@ -131,7 +150,12 @@ function updateTray(): void {
           });
         },
       },
-      { label: 'Fenster öffnen', click: showWindow },
+      {
+        label: 'Fenster öffnen',
+        accelerator: TOGGLE_SHORTCUT,
+        registerAccelerator: false, // global registriert, nur als Hinweis im Menü
+        click: showWindow,
+      },
       { type: 'separator' },
       { label: 'Beenden', click: () => app.quit() },
     ]),
@@ -253,6 +277,7 @@ function registerIpc(): void {
     return sendWebhook(url, buildPayload(sample, 'test'));
   });
   registerOrderIpc();
+  registerOrganizerIpc();
 }
 
 // Diktat bzw. Meeting-Text → Bestellfelder (KI) → als Entwurf speichern.
@@ -274,11 +299,9 @@ function registerOrderIpc(): void {
     searchCatalog(shop, query, limit),
   );
   ipcMain.handle(IPC.shopwareSyncIds, () => syncShopwareInstanceIds());
-  ipcMain.handle(IPC.orderFromAudio, async (_e, pcm: Float32Array) => {
-    const settings = getSettings();
-    const text = await getEngine(settings).transcribe(pcm, { language: settings.language });
-    return createOrder(text);
-  });
+  ipcMain.handle(IPC.orderFromAudio, async (_e, pcm: Float32Array) =>
+    createOrder(await transcribeMemo(pcm)),
+  );
   ipcMain.handle(IPC.orderFromText, (_e, text: string) => createOrder(text));
   ipcMain.handle(IPC.ordersList, () => orders.list());
   ipcMain.handle(IPC.ordersUpdateFields, (_e, id: string, fields: ParsedFields) =>
@@ -332,6 +355,33 @@ function registerOrderIpc(): void {
   });
 }
 
+// Aufgaben-Board, Notizen, Diktat (Einsprechen) und Import (Scan, Bild) – auch für Bestellungen.
+function registerOrganizerIpc(): void {
+  ipcMain.handle(IPC.tasksList, () => tasks.list());
+  ipcMain.handle(IPC.tasksAdd, (_e, titles: string[], source?: TaskSource) =>
+    tasks.add(titles, source),
+  );
+  ipcMain.handle(IPC.tasksRename, (_e, id: string, title: string) => tasks.rename(id, title));
+  ipcMain.handle(IPC.tasksMove, (_e, id: string, status: TaskStatus, index: number) =>
+    tasks.move(id, status, index),
+  );
+  ipcMain.handle(IPC.tasksDelete, (_e, id: string) => tasks.delete(id));
+  ipcMain.handle(IPC.notesList, () => notes.list());
+  ipcMain.handle(IPC.notesCreate, (_e, text: string) => notes.create(text));
+  ipcMain.handle(IPC.notesUpdate, (_e, id: string, text: string) => notes.update(id, text));
+  ipcMain.handle(IPC.notesDelete, (_e, id: string) => notes.delete(id));
+  ipcMain.handle(IPC.transcribe, (_e, pcm: Float32Array) => transcribeMemo(pcm));
+  ipcMain.handle(IPC.scanCapture, () => captureRegion(win, showWindow));
+  ipcMain.handle(IPC.ocrImage, (_e, bytes: Uint8Array, ext: string) => ocrImage(bytes, ext));
+  ipcMain.handle(IPC.tasksFromText, (_e, text: string) => extractTasks(text, getLlmConfig()));
+}
+
+// Diktat (Bestellung, Aufgabe, Notiz) mit der eingestellten Engine transkribieren.
+function transcribeMemo(pcm: Float32Array): Promise<string> {
+  const settings = getSettings();
+  return getEngine(settings).transcribe(pcm, { language: settings.language });
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -341,6 +391,8 @@ if (!app.requestSingleInstanceLock()) {
     const userData = app.getPath('userData');
     initCatalog(userData);
     orders = new OrderStore(userData);
+    tasks = new TaskStore(userData);
+    notes = new NoteStore(userData);
     store = new SessionStore(path.join(userData, 'sessions'), (id) => {
       void finalizer.onClosed(id);
     });
@@ -367,6 +419,9 @@ if (!app.requestSingleInstanceLock()) {
     win = createWindow();
     tray = new Tray(nativeImage.createEmpty());
     updateTray();
+    if (!globalShortcut.register(TOGGLE_SHORTCUT, toggleWindow)) {
+      console.error(`Tastenkürzel ${TOGGLE_SHORTCUT} ist von einem anderen Programm belegt.`);
+    }
 
     // Nach Neustart automatisch weiter aufnehmen, falls die Funktion aktiv war.
     win.webContents.once('did-finish-load', () => {
@@ -385,6 +440,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('activate', showWindow);
   // Kein automatisches Beenden ohne Fenster – Beenden nur über das Menüleisten-Icon.
   app.on('window-all-closed', () => {});
+  app.on('will-quit', () => globalShortcut.unregisterAll());
   app.on('before-quit', () => {
     isQuitting = true;
     if (!queue) return;

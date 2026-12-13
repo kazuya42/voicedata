@@ -55,6 +55,19 @@ const api: VdApi = {
   saveCsv: (csv) => ipcRenderer.invoke(IPC.saveCsv, csv),
   copyText: (text) => ipcRenderer.invoke(IPC.copyText, text),
   openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url),
+  listTasks: () => ipcRenderer.invoke(IPC.tasksList),
+  addTasks: (titles, source) => ipcRenderer.invoke(IPC.tasksAdd, titles, source),
+  renameTask: (id, title) => ipcRenderer.invoke(IPC.tasksRename, id, title),
+  moveTask: (id, status, index) => ipcRenderer.invoke(IPC.tasksMove, id, status, index),
+  deleteTask: (id) => ipcRenderer.invoke(IPC.tasksDelete, id),
+  listNotes: () => ipcRenderer.invoke(IPC.notesList),
+  createNote: (text) => ipcRenderer.invoke(IPC.notesCreate, text),
+  updateNote: (id, text) => ipcRenderer.invoke(IPC.notesUpdate, id, text),
+  deleteNote: (id) => ipcRenderer.invoke(IPC.notesDelete, id),
+  transcribe: (pcm) => ipcRenderer.invoke(IPC.transcribe, pcm),
+  scanCapture: () => ipcRenderer.invoke(IPC.scanCapture),
+  ocrImage: (bytes, ext) => ipcRenderer.invoke(IPC.ocrImage, bytes, ext),
+  tasksFromText: (text) => ipcRenderer.invoke(IPC.tasksFromText, text),
 };
 
 contextBridge.exposeInMainWorld('vd', api);

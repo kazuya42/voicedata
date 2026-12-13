@@ -7,10 +7,11 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "node build.mjs",
-    "start": "npm run build && electron .",
+    "start": "npm run ocr && npm run build && electron .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "vendor": "[ -x vendor/whisper-cli ] || scripts/build-whisper.sh",
+    "vendor": "([ -x vendor/whisper-cli ] || scripts/build-whisper.sh) && npm run ocr",
+    "ocr": "[ -x vendor/vd-ocr ] || scripts/build-ocr.sh",
     "pack:mac": "npm run vendor && npm run build && electron-builder --mac dir --arm64",
     "dist:mac": "npm run vendor && npm run build && APPLE_KEYCHAIN_PROFILE=${APPLE_KEYCHAIN_PROFILE:-voicedata-notary} electron-builder --mac dmg zip --arm64 && scripts/notarize-dmg.sh"
   },
@@ -19,6 +20,7 @@
     "electron": "^45.0.0",
     "electron-builder": "^26.0.12",
     "esbuild": "^0.28.2",
+    "postal-mime": "^4.2.1",
     "typescript": "~5.9.2",
     "vitest": "^5.0.5"
   },
@@ -36,6 +38,10 @@
       {
         "from": "vendor/whisper-cli",
         "to": "whisper-cli"
+      },
+      {
+        "from": "vendor/vd-ocr",
+        "to": "vd-ocr"
       }
     ],
     "mac": {

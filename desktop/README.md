@@ -3,7 +3,9 @@
 macOS menu-bar companion for VoiceData. While **Meeting-Aufnahme** is on, it records the microphone
 (`Ich`) and system audio (`Teilnehmer`, e.g. Zoom/Teams/Meet), transcribes live in 5–20 s chunks
 and stores every meeting under `~/Library/Application Support/VoiceData Desktop/sessions/`.
-Closing the window keeps it running in the menu bar (`VD` / `● VD` while recording).
+Closing the window keeps it running in the menu bar (`VD` / `● VD` while recording). **⌃⌥V**
+(Control+Option+V) brings the window to the front from any app and hides it again when it is
+already in front. The menu bar item _Fenster öffnen_ also brings it back.
 
 ## After the meeting
 
@@ -21,6 +23,50 @@ A meeting ends after 5 minutes without speech or when recording is switched off.
 
 Summary prompts and statistics are adapted from
 [call.md](https://github.com/video-db/call.md) without its VideoDB dependency.
+
+## Aufgaben-Board
+
+Tab _Aufgaben_: a personal board with the columns **Neu**, **In Bearbeitung** and **Fertig**.
+
+- **From meetings:** in the meeting detail view, tick the to-dos from the summary and click
+  _Ins Board übernehmen_. Cards link back to their meeting; to-dos already on the board are marked
+  _im Board_ and are not added twice.
+- **Manual:** type into the field in _Neu_ or click _● Einsprechen_ (dictation is transcribed into
+  the field with the configured engine, max. 5 min); check the text and press Enter.
+- Drag cards between and within columns, double-click to edit, × to delete. The tab shows the
+  number of open tasks.
+- Tasks in _Fertig_ are deleted automatically 14 days after they were finished (moving a card out
+  of _Fertig_ resets that). Stored as `tasks.json` in the app data folder.
+
+## Notizen
+
+Tab _Notizen_: free-form notes, list on the left (last edited first, with search), editor on the
+right. The first line is the title. Type or click _● Einsprechen_ (the dictation is appended as a
+new line). Changes are saved automatically; _Löschen_ removes the note after a confirmation.
+Stored as `notes.json` in the app data folder.
+
+## E-Mails übernehmen (Bestellung, Notizen, Aufgaben)
+
+All three tabs accept an email in the same ways:
+
+- **📷 E-Mail scannen:** the window hides and the macOS area selection opens (drag a rectangle of
+  any size; Space = whole window, Esc = cancel). For long emails scroll on and add more parts with
+  _+ Ausschnitt_; lines repeated at the borders between parts are removed. Text recognition runs
+  offline with Apple Vision (`vd-ocr`, `scripts/ocr.swift`); screenshots are deleted right after.
+  Needs the _Bildschirm- & Systemaudioaufnahme_ permission (asked on first use).
+- **Drag & drop:** `.eml` files (decoded with `postal-mime`: sender, subject, date, text or HTML
+  body), screenshots/images (same text recognition) or selected text. Several `.eml` files at once
+  → one entry per email; several images at once count as parts of one email. Emails from Apple
+  Mail have to be saved as `.eml` first: select them and drag them to the Finder.
+- **Text einfügen** (_Bestellung_) / **Aus Text …** (_Aufgaben_): paste copied email text.
+
+What happens with the text:
+
+| Tab | Result |
+|---|---|
+| Bestellung | AI extracts the order fields → review in the order editor (the text is stored as the transcript). Several emails → one draft per email in _Transkripte_ |
+| Notizen | one new note per email; the subject becomes the title |
+| Aufgaben | the AI suggests tasks per email → one selection grouped by email → added to _Neu_ |
 
 ## Orders (features of the VoiceData mobile app)
 
@@ -56,6 +102,8 @@ nothing leaves the Mac. Local models are slower (first call loads the model).
 - Local engine: nothing to install – the app ships its own `whisper-cli` (whisper.cpp, Metal).
   Download a model in _Einstellungen_. (`npm start` in development uses Homebrew's
   `whisper-cli` instead: `brew install whisper-cpp`.)
+- Text recognition: the app ships `vd-ocr`; in development `npm start` builds it once with
+  `swiftc` (Xcode Command Line Tools).
 - OpenAI engine: API key with access to `gpt-transcribe`.
 
 ## Commands
@@ -70,7 +118,8 @@ npm run dist:mac  # signed + notarized DMG (app and DMG stapled) and ZIP in rele
 ```
 
 `pack:mac`/`dist:mac` first build `vendor/whisper-cli` from whisper.cpp v1.9.5 if it is missing
-(`scripts/build-whisper.sh`; needs Xcode CLT, `cmake`, `ninja`).
+(`scripts/build-whisper.sh`; needs Xcode CLT, `cmake`, `ninja`) and `vendor/vd-ocr` from
+`scripts/ocr.swift` (`scripts/build-ocr.sh`, `npm run ocr`).
 
 ### Release for other Macs
 

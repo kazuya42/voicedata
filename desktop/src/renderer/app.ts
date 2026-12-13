@@ -1,5 +1,6 @@
 // Renderer-UI (Vanilla TS): Live-Transkript, Meeting-Archiv, Einstellungen.
-// Bestellung/Transkripte (Funktionen der Mobil-App) liegen in orders.ts, Zugangsdaten in credsForm.ts.
+// Bestellung/Transkripte (Funktionen der Mobil-App) liegen in orders.ts, Zugangsdaten in credsForm.ts,
+// das Aufgaben-Board in tasks.ts, die Notizen in notes.ts.
 import type {
   CaptureState,
   EngineId,
@@ -8,6 +9,7 @@ import type {
   Segment,
   Session,
   Settings,
+  Task,
 } from '../shared/types';
 import { SPEAKER_LABEL } from '../shared/types';
 import { formatClock } from '../shared/format';
@@ -16,7 +18,9 @@ import { CaptureController } from './capture';
 import { collectAiSettings, collectCreds, initCredsForm, loadCredsForm } from './credsForm';
 import type { View } from './dom';
 import { $, VIEWS, el, errorMessage, showBanner, vd } from './dom';
+import { initNotes, renderNotes } from './notes';
 import { initOrders, openOrderFromText, renderOrdersList } from './orders';
+import { actionItemsSection, initTasks, renderBoard } from './tasks';
 
 // ---------- Navigation ----------
 function showView(view: View): void {
@@ -27,6 +31,8 @@ function showView(view: View): void {
     $(`view-${v}`).classList.toggle('hidden', v !== view);
   }
   if (view === 'meetings') void renderSessions();
+  if (view === 'tasks') void renderBoard();
+  if (view === 'notes') void renderNotes();
   if (view === 'orders') void renderOrdersList();
   if (view === 'settings') void loadSettingsForm();
 }
@@ -34,6 +40,11 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>('nav button')) {
   btn.addEventListener('click', () => showView(btn.dataset.view as View));
 }
 initOrders(showView);
+initTasks((sessionId) => {
+  showView('meetings');
+  void openDetail(sessionId);
+});
+initNotes();
 initCredsForm();
 
 // ---------- Transkript-Zeilen ----------
@@ -183,7 +194,7 @@ async function renderSessions(): Promise<void> {
 }
 
 async function openDetail(id: string): Promise<void> {
-  const session: Session | null = await vd.getSession(id);
+  const [session, tasks] = await Promise.all([vd.getSession(id), vd.listTasks()]);
   if (!session) {
     await renderSessions();
     return;
@@ -203,7 +214,7 @@ async function openDetail(id: string): Promise<void> {
     : 'Zusammenfassung erstellen';
   const { webhookEnabled } = await vd.getSettings();
   $('detail-webhook').classList.toggle('hidden', !webhookEnabled);
-  renderInsights(session);
+  renderInsights(session, tasks);
   const list = $('detail-list');
   list.replaceChildren(...session.segments.map(segmentRow));
 }
@@ -211,12 +222,12 @@ async function openDetail(id: string): Promise<void> {
 const percent = (ratio: number) => `${Math.round(ratio * 100)} %`;
 
 // Zusammenfassung, Gesprächsstatistik und Webhook-Status (aus call.md übernommene Auswertungen).
-function renderInsights(session: Session): void {
+function renderInsights(session: Session, tasks: Task[]): void {
   const box = $('detail-insights');
   const parts: HTMLElement[] = [];
 
   if (session.summary) {
-    const { overview, keyPoints, actionItems } = session.summary;
+    const { overview, keyPoints } = session.summary;
     parts.push(el('h3', 'Zusammenfassung'), el('p', overview));
     if (keyPoints.length) {
       parts.push(el('h3', 'Kernpunkte'));
@@ -226,11 +237,7 @@ function renderInsights(session: Session): void {
         parts.push(el('h4', kp.topic), ul);
       }
     }
-    if (actionItems.length) {
-      const ul = el('ul');
-      ul.append(...actionItems.map((a) => el('li', a)));
-      parts.push(el('h3', 'To-dos'), ul);
-    }
+    parts.push(...actionItemsSection(session, tasks, () => void openDetail(session.id)));
   } else if (session.summaryError) {
     parts.push(el('p', `Zusammenfassung fehlgeschlagen: ${session.summaryError}`, 'error'));
   }

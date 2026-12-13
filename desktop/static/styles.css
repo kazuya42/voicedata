@@ -33,6 +33,9 @@ h2 {
   color: #64748b;
   margin: 0;
 }
+nav {
+  white-space: nowrap;
+}
 nav button {
   background: none;
   border: none;
@@ -113,6 +116,10 @@ button.link {
   background: #451a1a;
   color: #fecaca;
   white-space: pre-line;
+}
+.banner.info {
+  background: #1e293b;
+  color: #cbd5e1;
 }
 .transcript {
   flex: 1;
@@ -384,4 +391,250 @@ input[type='number'] {
 }
 details {
   margin-top: 10px;
+}
+
+/* ---------- Aufgaben-Board ---------- */
+nav .count {
+  margin-left: 2px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #312e81;
+  color: #a5b4fc;
+  font-size: 11px;
+}
+nav .count:empty {
+  display: none;
+}
+.board {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  min-height: 0;
+}
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px;
+  background: #0b1222;
+  border: 1px solid #1e293b;
+  border-radius: 10px;
+}
+.column.drop-target {
+  border-color: #6366f1;
+}
+.column-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.column-head h2 {
+  margin: 0;
+}
+.column-head .count {
+  color: #64748b;
+  font-weight: 600;
+}
+.column-cards {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.column-cards .empty {
+  font-size: 12px;
+}
+.task-card {
+  background: #111c33;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  padding: 8px 10px;
+  cursor: grab;
+}
+.task-card.dragging {
+  opacity: 0.4;
+}
+.column.done .task-title {
+  color: #94a3b8;
+  text-decoration: line-through;
+}
+.task-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.task-title {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.task-edit {
+  flex: 1;
+  min-width: 0;
+}
+.task-delete {
+  font-size: 16px;
+  line-height: 1;
+  opacity: 0.6;
+}
+.task-delete:hover {
+  opacity: 1;
+}
+.task-source {
+  margin-top: 4px;
+  font-size: 11px;
+  text-align: left;
+}
+.task-meta {
+  margin-top: 4px;
+  font-size: 11px;
+}
+.drop-marker {
+  height: 3px;
+  border-radius: 2px;
+  background: #6366f1;
+}
+.action-items {
+  list-style: none;
+  padding: 0;
+}
+.action-items .check {
+  margin: 4px 0;
+}
+.action-items input {
+  margin-right: 8px;
+}
+.quick-add-row {
+  display: flex;
+  gap: 8px;
+}
+.quick-add {
+  flex: 1;
+  min-width: 0;
+}
+.task-mic {
+  white-space: nowrap;
+}
+.task-mic.on {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+/* ---------- Notizen ---------- */
+.notes-layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 16px;
+  min-height: 0;
+}
+.notes-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+#notes-list {
+  flex: 1;
+  overflow-y: auto;
+}
+.note-item {
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.note-item:hover {
+  background: #111c33;
+}
+.note-item.active {
+  background: #111c33;
+  border-color: #6366f1;
+}
+.note-item .title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-item .muted {
+  font-size: 11px;
+}
+.notes-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#note-text {
+  flex: 1;
+  resize: none;
+  font: inherit;
+  line-height: 1.5;
+  padding: 12px 14px;
+}
+.notes-editor .actions {
+  align-items: center;
+  margin-bottom: 0;
+}
+
+/* ---------- Import: Scan, Text einfügen, Drag & Drop ---------- */
+.import-actions {
+  align-items: center;
+  margin-top: 0;
+}
+.view.drop-active {
+  outline: 2px dashed #6366f1;
+  outline-offset: -8px;
+}
+dialog.modal {
+  width: min(640px, 90vw);
+  max-height: 85vh;
+  padding: 18px 20px;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid #334155;
+  border-radius: 12px;
+}
+dialog.modal::backdrop {
+  background: rgb(2 6 23 / 70%);
+}
+dialog.modal h2 {
+  margin-top: 0;
+}
+.modal-body {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.modal-text {
+  width: 100%;
+  min-height: 260px;
+  font: inherit;
+}
+.scan-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+.scan-part {
+  margin: 0;
+  width: 160px;
+}
+.scan-part img {
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  object-position: top;
+  border: 1px solid #334155;
+  border-radius: 6px;
+}
+.scan-part figcaption {
+  font-size: 11px;
+  color: #94a3b8;
+}
+.choice-heading {
+  margin: 14px 0 4px;
+  color: #a5b4fc;
 }

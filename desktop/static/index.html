@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' data:"
     />
     <title>VoiceData Desktop</title>
     <link rel="stylesheet" href="styles.css" />
@@ -18,6 +18,8 @@
       <nav>
         <button data-view="live" class="active">Live</button>
         <button data-view="meetings">Meetings</button>
+        <button data-view="tasks">Aufgaben <span id="tasks-count" class="count"></span></button>
+        <button data-view="notes">Notizen</button>
         <button data-view="order">Bestellung</button>
         <button data-view="orders">Transkripte</button>
         <button data-view="settings">Einstellungen</button>
@@ -64,6 +66,41 @@
         </div>
       </section>
 
+      <section id="view-tasks" class="view hidden">
+        <p class="muted hint">
+          Aufgaben eintippen oder einsprechen, per Drag &amp; Drop verschieben, Doppelklick zum
+          Bearbeiten, × zum Löschen. Erledigte Aufgaben werden nach 14 Tagen automatisch gelöscht.
+          E-Mail scannen, Text einfügen oder .eml/Bild hierher ziehen – die KI schlägt Aufgaben vor.
+        </p>
+        <div class="actions import-actions">
+          <button id="tasks-scan">📷 E-Mail scannen</button>
+          <button id="tasks-paste">Aus Text …</button>
+        </div>
+        <div id="task-board" class="board"></div>
+      </section>
+
+      <section id="view-notes" class="view hidden">
+        <div class="notes-layout">
+          <aside class="notes-side">
+            <button id="note-new" class="primary">+ Neue Notiz</button>
+            <input id="notes-search" type="text" placeholder="Suchen …" />
+            <div id="notes-list"></div>
+          </aside>
+          <div class="notes-editor">
+            <textarea
+              id="note-text"
+              placeholder="Notiz eintippen oder einsprechen … Die erste Zeile ist der Titel. E-Mail scannen oder .eml-Datei/Screenshot hierher ziehen legt eine neue Notiz an."
+            ></textarea>
+            <div class="actions">
+              <button id="note-mic">● Einsprechen</button>
+              <button id="note-scan">📷 E-Mail scannen</button>
+              <button id="note-delete" class="danger">Löschen</button>
+              <span id="note-status" class="muted"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section id="view-order" class="view hidden">
         <div class="capture-row">
           <button id="memo-toggle" class="toggle">Diktat starten</button>
@@ -71,6 +108,11 @@
             <div id="memo-status" class="status">Bereit zur Aufnahme</div>
             <div class="muted">Kunde, Adresse, Produkt und Menge einsprechen – max. 5 Minuten.</div>
           </div>
+        </div>
+        <div class="actions import-actions">
+          <button id="order-scan">📷 E-Mail scannen</button>
+          <button id="order-paste">Text einfügen</button>
+          <span class="muted">oder .eml-Datei, Screenshot oder markierten Text hierher ziehen</span>
         </div>
         <div id="order-message" class="message hidden"></div>
 
