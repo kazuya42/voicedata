@@ -2,7 +2,7 @@
 
 Sprach-zu-Daten-, Meeting-, Organizer- und Bestellerfassungs-Suite für **macOS (`VoiceData Desktop`)** und **Mobilgeräte (`Expo / React Native` für iOS & Android)**.
 
-VoiceData nimmt Meetings, Sprachmemos, Diktate, E-Mails und Bildschirm-Ausschnitte auf, transkribiert lokal auf dem Gerät (`whisper.cpp` Metal auf Apple Silicon, 100 % offline möglich) oder per OpenAI API und wandelt Sprache wie Text direkt in **Meeting-Protokolle, Aufgaben, Notizen, Kalendereinträge und strukturierte E-Commerce-/CRM-Bestellungen** um.
+VoiceData nimmt Meetings, Sprachmemos, Diktate, E-Mails und Bildschirm-Ausschnitte auf, transkribiert direkt lokal auf dem Mac mit **Whisper (`whisper.cpp` Metal)** – oder optional per OpenAI API – und wertet die Inhalte wahlweise **100 % lokal und kostenlos über Ollama** (läuft bereits auf einem **16-GB-Apple-Silicon-Mac** flüssig mit **`qwen2.5-coder:7b`**) oder über OpenAI / OpenRouter aus. So werden Sprache und Text ohne Cloud-Zwang in **Meeting-Protokolle, Aufgaben, Notizen, Kalendereinträge und strukturierte E-Commerce-/CRM-Bestellungen** umgewandelt.
 
 ---
 
@@ -71,9 +71,29 @@ VoiceData nimmt Meetings, Sprachmemos, Diktate, E-Mails und Bildschirm-Ausschnit
   - **CSV-Export**: Inkl. Artikelnummer, UTF-8-BOM für Excel, Einzel- & Sammel-Export aller Transkripte.
   - **E-Mail-Bestellentwurf**: `mailto:` + Zwischenablage.
 
-### KI-Provider, Datenschutz & Oberfläche
-- **Transkriptions-Engines**: Lokal & offline via `whisper.cpp` (`base`, `small`, `large-v3-turbo-q5_0` mit In-App-Download) oder **OpenAI Audio API**.
-- **KI-Provider**: **OpenAI**, **OpenRouter** (freie Modellwahl) oder **100 % lokal & kostenlos über Ollama** (`http://localhost:11434`). Mit lokalem Whisper + Ollama verlässt kein einziges Wort den Mac.
+### Lokale Spracherkennung (Whisper) & Lokale KI (Ollama auf 16-GB-Mac)
+VoiceData Desktop kann **komplett offline, kostenlos und ohne API-Key** betrieben werden – mit lokalem Whisper + Ollama verlässt kein einziges Wort den Mac:
+
+- **Lokales Whisper-Modell (`whisper.cpp` mit Apple-Metal-GPU-Beschleunigung)**:
+  Das native `whisper-cli` ist direkt in der App enthalten. Die Modelle lassen sich mit einem Klick in den Einstellungen herunterladen:
+
+  | Whisper-Modell | Download-Größe | Empfehlung |
+  | :--- | :--- | :--- |
+  | `base` | 148 MB | Sehr schnell, ideal für kurze Notizen & schnelle Diktate |
+  | `small` *(Standard)* | 488 MB | Empfohlene Balance aus Geschwindigkeit und deutscher Erkennungsqualität |
+  | `large-v3-turbo-q5_0` | 574 MB | Beste Erkennungsqualität für mehrstimmige Meetings & Fachbegriffe |
+
+  *(Alternativ kann in den Einstellungen jederzeit auf die **OpenAI Audio API** umgeschaltet werden.)*
+
+- **Lokale KI über Ollama (`http://localhost:11434`)**:
+  Für Meeting-Zusammenfassungen, Kernpunkte, To-dos, Terminextraktion und Bestelldaten-Erkennung lässt sich **Ollama** direkt als KI-Provider auswählen (*Modelle laden* liest alle lokal installierten Ollama-Modelle automatisch ein):
+  - **Praxis-Empfehlung für 16 GB RAM**: Läuft auf einem Apple-Silicon-Mac mit **16 GB Unified Memory** problemlos parallel zum lokalen Whisper-Modell mit **`qwen2.5-coder:7b`** (ca. 4,7 GB VRAM/RAM, zuverlässige strukturierte JSON-Ausgabe für Zusammenfassungen, Aufgaben, Termine und Bestellfelder):
+    ```bash
+    ollama pull qwen2.5-coder:7b
+    ```
+  - **Cloud-Alternativen**: Wahlweise **OpenAI** (z. B. `gpt-4o-mini`) oder **OpenRouter** (freie Modellwahl über einen einzigen `sk-or-…` API-Key).
+
+### Datenschutz & Anpassbare Oberfläche
 - **Sicherheit**: Verschlüsselte Ablage aller API-Keys und Shop-Zugangsdaten über die macOS Keychain (`Electron safeStorage`) bzw. `expo-secure-store` auf Mobilgeräten.
 - **Oberfläche**: **Dark Mode, Light Mode & macOS-Systemmodus** (1-Klick-Umschalter in der Seitenleiste), **einzeln abschaltbare Navigationsbereiche** (z. B. Ausblenden von Bestellungen) sowie direkte **Systemeinstellungen-Links** bei fehlenden Berechtigungen.
 

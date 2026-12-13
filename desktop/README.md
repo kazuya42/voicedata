@@ -61,10 +61,20 @@ VoiceData Desktop wurde speziell für macOS (Apple Silicon, ab macOS 14.2) entwi
   - Google Sheets (Push & Zeilenkopie)
 - **Export:** CSV-Einzel- und Sammelexport sowie E-Mail-Versand.
 
+### Lokale Spracherkennung (Whisper) & Lokale KI (Ollama)
+- **Whisper (`whisper.cpp` mit Apple Metal):** Direkt mitgeliefertes `whisper-cli` ohne externe Installation. Unterstützte lokale Modelle mit In-App-Download:
+  - `base` (148 MB – besonders schnell)
+  - `small` (488 MB – Standard-Empfehlung)
+  - `large-v3-turbo-q5_0` (574 MB – höchste Genauigkeit für Meetings & Fachbegriffe)
+  - Optional umschaltbar auf die **OpenAI Audio API**.
+- **Ollama (100 % lokal & kostenlos auf `http://localhost:11434`):** Für Zusammenfassungen, Aufgaben-, Termin- und Bestelldaten-Extraktion ohne Cloud und ohne API-Key.
+  - **Empfohlenes Modell für 16-GB-Macs:** Läuft auf einem Apple-Silicon-Mac mit **16 GB RAM** flüssig gemeinsam mit lokalem Whisper unter Verwendung von **`qwen2.5-coder:7b`** (`ollama pull qwen2.5-coder:7b`).
+  - Alternativ werden **OpenAI** und **OpenRouter** unterstützt.
+
 ### Oberfläche, Navigation & Datenschutz
-- **Themes:** Dark, Light und System-Modus mit umschaltbarer Sidebar.
-- **Navigation:** Einzeln deaktivierbare Navigationsbereiche unter *Einstellungen › Bereiche in der Navigation*.
-- **Datenschutz & Security:** `safeStorage`-Verschlüsselung für API-Schlüssel, direkte Links in die macOS-Systemeinstellungen (Mikrofon, Bildschirmaufnahme, Kalender) sowie kompletter Offline-Betrieb (Whisper + Ollama).
+- **Themes:** Dark, Light und System-Modus mit 1-Klick-Umschalter in der Seitenleiste.
+- **Navigation:** Einzeln deaktivierbare Navigationsbereiche unter *Einstellungen › Bereiche in der Navigation* (z. B. Bestellungen ausblenden).
+- **Datenschutz & Security:** `safeStorage`-Keychain-Verschlüsselung für API-Schlüssel, direkte Links in die macOS-Systemeinstellungen (Mikrofon, Bildschirmaufnahme, Kalender) sowie kompletter Offline-Betrieb mit lokalem Whisper + Ollama.
 
 ---
 
