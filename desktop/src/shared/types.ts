@@ -102,6 +102,26 @@ export type SessionSummary = {
   preview: string;
 };
 
+export type TaskStatus = 'new' | 'doing' | 'done';
+export type TaskSource = { sessionId: string; sessionTitle: string };
+
+export type Task = {
+  id: string;
+  title: string;
+  status: TaskStatus;
+  order: number; // Position innerhalb der Spalte, 0 = oben
+  createdAt: number;
+  updatedAt: number;
+  doneAt?: number; // gesetzt, solange die Aufgabe in „Fertig“ liegt
+  source?: TaskSource; // fehlt bei manuell angelegten Aufgaben
+};
+
+// Freie Notiz; die erste Zeile dient als Titel.
+export type Note = { id: string; text: string; createdAt: number; updatedAt: number };
+
+// Ein Scan-Ausschnitt: Vorschaubild (data:-URL) und erkannte Zeilen von oben nach unten.
+export type ScanPart = { thumb: string; lines: string[] };
+
 export type CaptureState = { enabled: boolean; mic: boolean; system: boolean };
 export type SegmentEvent = { sessionId: string; segment: Segment };
 export type QueueEvent = { pending: number };
@@ -172,6 +192,19 @@ export const IPC = {
   saveCsv: 'file:save-csv',
   copyText: 'clipboard:copy',
   openExternal: 'shell:open-external',
+  tasksList: 'tasks:list',
+  tasksAdd: 'tasks:add',
+  tasksRename: 'tasks:rename',
+  tasksMove: 'tasks:move',
+  tasksDelete: 'tasks:delete',
+  notesList: 'notes:list',
+  notesCreate: 'notes:create',
+  notesUpdate: 'notes:update',
+  notesDelete: 'notes:delete',
+  transcribe: 'audio:transcribe',
+  scanCapture: 'scan:capture',
+  ocrImage: 'scan:ocr-image',
+  tasksFromText: 'tasks:from-text',
 } as const;
 
 // API, die das Preload-Skript als window.vd bereitstellt.
@@ -225,4 +258,24 @@ export type VdApi = {
   saveCsv(csv: string): Promise<boolean>;
   copyText(text: string): Promise<void>;
   openExternal(url: string): Promise<void>;
+  // Aufgaben-Board
+  listTasks(): Promise<Task[]>;
+  // Legt neue Aufgaben in „Neu“ an; Dubletten aus demselben Meeting werden übersprungen.
+  addTasks(titles: string[], source?: TaskSource): Promise<Task[]>;
+  renameTask(id: string, title: string): Promise<void>;
+  moveTask(id: string, status: TaskStatus, index: number): Promise<void>;
+  deleteTask(id: string): Promise<void>;
+  // Notizen (neueste zuerst)
+  listNotes(): Promise<Note[]>;
+  createNote(text: string): Promise<Note>;
+  updateNote(id: string, text: string): Promise<void>;
+  deleteNote(id: string): Promise<void>;
+  // Diktat (16 kHz mono PCM) → Text mit der eingestellten Transkriptions-Engine.
+  transcribe(pcm: Float32Array): Promise<string>;
+  // Import (Bestellung, Notizen, Aufgaben): Bildschirmbereich scannen bzw. Bild erkennen.
+  // scanCapture liefert null, wenn die Auswahl mit Esc abgebrochen wurde.
+  scanCapture(): Promise<ScanPart | null>;
+  ocrImage(bytes: Uint8Array, ext: string): Promise<string[]>;
+  // KI schlägt Aufgaben aus einem Text vor (E-Mail, Scan).
+  tasksFromText(text: string): Promise<string[]>;
 };
